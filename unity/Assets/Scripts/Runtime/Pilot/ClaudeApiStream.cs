@@ -86,9 +86,10 @@ namespace BMB
             switch ((string)e["type"])
             {
                 case "message_start":
-                    MessageId = (string)e["message"]?["id"];
-                    ServedBy = (string)e["message"]?["model"];
-                    ReadUsage(e["message"]?["usage"]);
+                    var msg = e["message"] as JObject;
+                    MessageId = msg?["id"]?.Type == JTokenType.String ? (string)msg["id"] : null;
+                    ServedBy = msg?["model"]?.Type == JTokenType.String ? (string)msg["model"] : null;
+                    ReadUsage(msg?["usage"]);
                     break;
                 case "content_block_start":
                     Start((int)e["index"], (JObject)e["content_block"].DeepClone());
@@ -100,15 +101,18 @@ namespace BMB
                     Stop((int)e["index"]);
                     break;
                 case "message_delta":
-                    StopReason = (string)e["delta"]?["stop_reason"] ?? StopReason;
-                    StopCategory = (string)e["delta"]?["stop_details"]?["category"] ?? StopCategory;
+                    // the API sends "stop_details": null (a JSON null is a JValue, not C# null): look only into real objects
+                    StopReason = (e["delta"] as JObject)?["stop_reason"]?.Type == JTokenType.String ? (string)e["delta"]["stop_reason"] : StopReason;
+                    StopCategory = ((e["delta"] as JObject)?["stop_details"] as JObject)?["category"]?.Type == JTokenType.String
+                        ? (string)e["delta"]["stop_details"]["category"] : StopCategory;
                     ReadUsage(e["usage"]);
                     break;
                 case "message_stop":
                     Finished = true;
                     break;
                 case "error":
-                    Error = $"{(string)e["error"]?["type"]}: {(string)e["error"]?["message"]}";
+                    var err = e["error"] as JObject;
+                    Error = $"{(string)err?["type"]}: {(string)err?["message"]}";
                     Finished = true;
                     break;
             }
@@ -116,7 +120,7 @@ namespace BMB
 
         void ReadUsage(JToken u)
         {
-            if (u == null)
+            if (!(u is JObject))
                 return;
             InputTokens = (int?)u["input_tokens"] ?? InputTokens;
             CacheReadTokens = (int?)u["cache_read_input_tokens"] ?? CacheReadTokens;
@@ -290,7 +294,19 @@ namespace BMB
             while (!req.isDone || !handler.Events.IsEmpty)
             {
                 while (handler.Events.TryDequeue(out var e))
-                    onEvent(e);
+                {
+                    try
+                    {
+                        onEvent(e);
+                    }
+                    catch (Exception ex)
+                    {
+                        // a bug in handling an event must end the request with a message, not leave the run hanging
+                        req.Abort();
+                        onFailed(-1, $"could not handle a stream event ({ex.GetType().Name}: {ex.Message})");
+                        yield break;
+                    }
+                }
                 yield return null;
             }
             if (req.result != UnityWebRequest.Result.Success)

@@ -173,6 +173,10 @@ time, including an order's wait for an outcome).
   first token 0.41 s as the mock delays it, the robot reached a random goal in 18.0 s with score 100. **Not yet run against the real API**
   (no key was available): the first real run may need the preset or parameters adjusted.
 
+## MAP vs CAMERA experiment
+
+With the same model (Haiku 5.5, low effort) on 8 seeded levels, the pilot that reads the level's map reached the goal 15/16 times, the one that only sees through the Go2's front camera 5/16 (paired p = 0.006), mostly because it keeps walking onto the ice. Design, results and limits: `vision/README.md`.
+
 ## Reproduce
 1. `BMB/Build Playground scene` and enter Play.
 2. MCP for Unity must be connected. Tools appear as `robot_*`, `challenge_*`, `pilot_config`. After changing a tool's parameters, restart the MCP server.

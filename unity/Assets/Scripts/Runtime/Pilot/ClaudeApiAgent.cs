@@ -70,6 +70,15 @@ namespace BMB
 
         public string PresetLabel => Presets[PresetIndex].label;
 
+        public void SetPreset(int index)
+        {
+            if (Running)
+                return;
+            PresetIndex = Mathf.Clamp(index, 0, Presets.Length - 1);
+            model = Presets[PresetIndex].model;
+            effort = Presets[PresetIndex].effort;
+        }
+
         /// <summary>Next preset (not while a run is going: the model must not change mid-conversation).</summary>
         public void CyclePreset()
         {
@@ -101,6 +110,11 @@ namespace BMB
         public string LastError { get; private set; }
         public int CacheReadTokens { get; private set; }
         public int InputTokens { get; private set; }
+        /// <summary>Totals over the run (usage of every call): uncached input, cache reads, output.</summary>
+        public long TotalInputTokens { get; private set; }
+        public long TotalCacheReadTokens { get; private set; }
+        public long TotalOutputTokens { get; private set; }
+        public readonly Dictionary<string, int> ToolCalls = new Dictionary<string, int>();
 
         ClaudePilot pilot;
         Coroutine run;
@@ -152,6 +166,9 @@ namespace BMB
                 return Fail("no API key: set the ANTHROPIC_API_KEY environment variable before starting Unity, or put the key in ~/.anthropic/api_key");
             LastError = null;
             Calls = 0;
+            TotalInputTokens = TotalCacheReadTokens = TotalOutputTokens = 0;
+            ToolCalls.Clear();
+            pilot.Toolbox.ClearPending();
             messages.Clear();
             var t = PilotThoughts.Instance;
             t.Clear();
@@ -244,6 +261,9 @@ namespace BMB
                 retries = 0;
                 InputTokens = acc.InputTokens;
                 CacheReadTokens = acc.CacheReadTokens;
+                TotalInputTokens += acc.InputTokens;
+                TotalCacheReadTokens += acc.CacheReadTokens;
+                TotalOutputTokens += acc.OutputTokens;
                 thoughts.StreamFinished(acc.OutputTokens);
 
                 if (acc.StopReason == "refusal")
@@ -282,6 +302,7 @@ namespace BMB
                 {
                     var id = (string)use["id"];
                     var name = (string)use["name"];
+                    ToolCalls[name] = (ToolCalls.TryGetValue(name, out var n) ? n : 0) + 1;
                     var outcome = new ToolOutcome();
                     thoughts.ToolStarted();
                     if (acc.InvalidToolCalls.Contains(id))

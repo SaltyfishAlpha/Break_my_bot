@@ -476,5 +476,51 @@ namespace BMB.Tests
                 UnityEngine.Object.DestroyImmediate(robot);
             }
         }
+
+        // A stream captured from the real API (claude-haiku-5-5, 2026-12-13), verbatim. It carries the fields the scripted streams
+        // above leave out ("stop_details": null, "caller" on a tool_use, a ping, an empty first input fragment, padded data lines)
+        // and that once threw "Cannot access child value on JValue" and left a run hanging.
+        const string RealStream =
+            "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-haiku-5-5\",\"id\":\"msg_011ChyhX2v7EuiTwyJxZZUvm\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[],\"container\":null,\"stop_reason\":null,\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":4,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":2520,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":24,\"service_tier\":\"standard\",\"inference_geo\":\"global\",\"speed\":\"standard\"},\"diagnostics\":null}             }\n\n" +
+            "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_01P73XFAVgHCq6MaPLwt2UL2\",\"name\":\"robot_observe\",\"input\":{},\"caller\":{\"type\":\"direct\"}}           }\n\n" +
+            "event: ping\ndata: {\"type\": \"ping\"}\n\n" +
+            "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"\"}            }\n\n" +
+            "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0        }\n\n" +
+            "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\",\"stop_sequence\":null,\"stop_details\":null,\"container\":null},\"usage\":{\"input_tokens\":4,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":2520,\"output_tokens\":28,\"output_tokens_details\":{\"thinking_tokens\":0}}       }\n\n" +
+            "event: message_stop\ndata: {\"type\":\"message_stop\" }\n\n";
+
+        [Test]
+        public void A_stream_captured_from_the_real_api_is_parsed_with_its_null_fields()
+        {
+            var acc = new ClaudeStreamAccumulator();
+            var sse = new SseParser();
+            foreach (var (_, data) in sse.Feed(RealStream))
+                acc.OnEvent(JObject.Parse(data));
+            Assert.IsNull(acc.Error);
+            Assert.IsTrue(acc.Finished);
+            Assert.AreEqual("tool_use", acc.StopReason);
+            Assert.IsNull(acc.StopCategory);
+            Assert.AreEqual(4, acc.InputTokens);
+            Assert.AreEqual(2520, acc.CacheReadTokens);
+            Assert.AreEqual(28, acc.OutputTokens);
+            var use = acc.ToolUses().Single();
+            Assert.AreEqual("robot_observe", (string)use["name"]);
+            Assert.AreEqual(0, ((JObject)use["input"]).Count);
+            Assert.IsEmpty(acc.InvalidToolCalls);
+            Assert.AreEqual("direct", (string)use["caller"]["type"], "fields the API adds are kept for the replay");
+        }
+
+        [Test]
+        public void The_loop_runs_on_a_stream_captured_from_the_real_api()
+        {
+            JObject[] Events() => new SseParser().Feed(RealStream).Select(e => JObject.Parse(e.data)).ToArray();
+            var t = new ScriptedTransport().Reply(Events()).Reply(TextOnly("done"));
+            var agent = MakeAgent(t, out var pilot);
+            Drive(agent.BeginByHand("go"));
+            Assert.AreEqual(2, t.Requests.Count, "the tool call was answered and the run went on");
+            var second = (JArray)t.Requests[1]["messages"];
+            Assert.AreEqual("toolu_01P73XFAVgHCq6MaPLwt2UL2", (string)second[2]["content"][0]["tool_use_id"]);
+            Assert.AreEqual("direct", (string)second[1]["content"][0]["caller"]["type"], "the assistant turn is replayed as received");
+        }
     }
 }

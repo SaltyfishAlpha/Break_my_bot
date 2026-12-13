@@ -19,6 +19,9 @@ namespace BMB
         public const float MaxGoalDistance = 12f;
         public const float DefaultTimeLimit = 90f;
 
+        /// <summary>Time.timeScale while an order runs in a turn-based round (experiments run faster than real time).</summary>
+        public float RunTimeScale { get; set; } = 1f;
+
         [SerializeField] ClaudePilot pilot;
         [Tooltip("Append each finished round to experiments/claude_pilot/results.jsonl (editor)")]
         [SerializeField] bool writeResults = true;
@@ -187,7 +190,7 @@ namespace BMB
         {
             if (!Running || !TurnBased)
                 return;
-            Time.timeScale = pilot.Engaged && pilot.Order != null && pilot.Order.Running ? 1f : 0f;
+            Time.timeScale = pilot.Engaged && pilot.Order != null && pilot.Order.Running ? RunTimeScale : 0f;
         }
 
         static bool IsDisturbance(DisturbanceEvent e) =>

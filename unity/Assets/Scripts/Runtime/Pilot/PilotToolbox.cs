@@ -54,6 +54,9 @@ namespace BMB
             subscribedTo = null;
         }
 
+        /// <summary>Forgets the events not yet reported (a new run starts from a clean slate: the level was just set up).</summary>
+        public void ClearPending() => pending.Clear();
+
         void Queue(DisturbanceEvent e)
         {
             if (e.Type == "pilot")

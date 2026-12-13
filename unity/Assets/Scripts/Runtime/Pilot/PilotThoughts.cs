@@ -132,6 +132,9 @@ namespace BMB
         public float LastModelSeconds { get; private set; }
         public float AverageModelSeconds => Turns > 0 ? (float)(totalModel / Turns) : 0f;
         public float LastFirstTokenSeconds { get; private set; } = -1f;
+        public float AverageFirstTokenSeconds => firstTokens > 0 ? (float)(firstTokenTotal / firstTokens) : 0f;
+        double firstTokenTotal;
+        int firstTokens;
         public float LastToolSeconds { get; private set; } = -1f;
         public int LastOutputTokens { get; private set; }
         double totalModel;
@@ -154,6 +157,8 @@ namespace BMB
             entries.Clear();
             Turns = 0;
             totalModel = 0;
+            firstTokenTotal = 0;
+            firstTokens = 0;
             LastModelSeconds = 0;
             LastFirstTokenSeconds = -1f;
             LastToolSeconds = -1f;
@@ -242,7 +247,11 @@ namespace BMB
         public void FirstToken()
         {
             if (turnStart >= 0 && LastFirstTokenSeconds < 0f)
+            {
                 LastFirstTokenSeconds = Seconds(turnStart, Stopwatch.GetTimestamp());
+                firstTokenTotal += LastFirstTokenSeconds;
+                firstTokens++;
+            }
             SetState(LiveState.Streaming);
         }
 
