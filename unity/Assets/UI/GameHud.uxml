@@ -122,6 +122,16 @@
             </ui:VisualElement>
         </ui:VisualElement>
 
+        <ui:VisualElement name="think-card" class="panel think-card" picking-mode="Ignore">
+            <ui:VisualElement class="card-head" picking-mode="Ignore">
+                <ui:Label text="CLAUDE · LIVE" class="card-title" />
+                <ui:VisualElement class="spacer" picking-mode="Ignore" />
+                <ui:Label name="think-state" class="think-state" />
+            </ui:VisualElement>
+            <ui:VisualElement name="think-list" class="think-list" picking-mode="Ignore" />
+            <ui:Label name="think-stats" class="think-stats" />
+        </ui:VisualElement>
+
         <ui:Label name="tooltip" class="tooltip" picking-mode="Ignore" />
         <ui:Label name="toast" class="toast" picking-mode="Ignore" />
 

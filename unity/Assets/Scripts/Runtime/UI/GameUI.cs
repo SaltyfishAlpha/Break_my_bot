@@ -118,6 +118,7 @@ namespace BMB
             eventsList = root.Q("events");
             BuildWorldModel();
             BuildPilot();
+            BuildThoughts();
 
             BuildDrive(root.Q("drive-mode"), root.Q("drive-detail"));
             BuildStick();
@@ -479,7 +480,118 @@ namespace BMB
 
         VisualElement pilotCard, pilotProgress;
         Label pilotMode, pilotFlag, pilotOrder, pilotNote, pilotGoal, pilotTime, pilotTimeName, pilotScore;
-        Button pilotTake, pilotVeto, pilotGuard;
+        Button pilotTake, pilotVeto, pilotGuard, pilotApi, pilotModel;
+
+        // --- Claude live thoughts ------------------------------------------------------------------------------------
+
+        const int ThoughtRows = 8;
+        VisualElement thinkCard, thinkList;
+        Label thinkState, thinkStats;
+        Label[] thinkTags, thinkTexts;
+        VisualElement[] thinkRows;
+        int thinkVersion = -1;
+        float thinkStatsAt;
+
+        void BuildThoughts()
+        {
+            thinkCard = root.Q("think-card");
+            if (thinkCard == null)
+                return;
+            thinkState = root.Q<Label>("think-state");
+            thinkStats = root.Q<Label>("think-stats");
+            thinkList = root.Q("think-list");
+            thinkList.Clear();
+            thinkRows = new VisualElement[ThoughtRows];
+            thinkTags = new Label[ThoughtRows];
+            thinkTexts = new Label[ThoughtRows];
+            for (var i = 0; i < ThoughtRows; i++)
+            {
+                var row = new VisualElement { pickingMode = PickingMode.Ignore };
+                row.AddToClassList("think-row");
+                thinkTags[i] = new Label { pickingMode = PickingMode.Ignore };
+                thinkTags[i].AddToClassList("think-tag");
+                thinkTexts[i] = new Label { pickingMode = PickingMode.Ignore };
+                thinkTexts[i].AddToClassList("think-text");
+                row.Add(thinkTags[i]);
+                row.Add(thinkTexts[i]);
+                thinkList.Add(row);
+                thinkRows[i] = row;
+            }
+            thinkVersion = -1;
+        }
+
+        static string ThoughtTag(ThoughtKind k) => k switch
+        {
+            ThoughtKind.Think => "THINK",
+            ThoughtKind.Say => "SAYS",
+            ThoughtKind.Call => "ORDER",
+            ThoughtKind.Result => "RESULT",
+            ThoughtKind.Event => "EVENT",
+            _ => "ERROR",
+        };
+
+        void RefreshThoughts(Go2Controller c)
+        {
+            if (thinkCard == null)
+                return;
+            var t = PilotThoughts.Instance;
+            var show = c != null && (t.Entries.Count > 0 || t.State != LiveState.Idle);
+            thinkCard.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!show)
+                return;
+
+            var blink = (int)(Time.unscaledTime * 2f) % 2 == 0;
+            var caret = blink ? " ▌" : "  ";
+            // the state chip and the statistics move with the clock, the rows with the version (or the caret of a streaming row)
+            var streamingRow = false;
+            foreach (var e in t.Entries)
+                streamingRow |= e.Streaming;
+            if (thinkVersion != t.Version || streamingRow)
+            {
+                thinkVersion = t.Version;
+                var entries = t.Entries;
+                var first = Mathf.Max(0, entries.Count - ThoughtRows);
+                for (var i = 0; i < ThoughtRows; i++)
+                {
+                    var idx = first + i;
+                    var has = idx < entries.Count;
+                    thinkRows[i].style.display = has ? DisplayStyle.Flex : DisplayStyle.None;
+                    if (!has)
+                        continue;
+                    var e = entries[idx];
+                    thinkTags[i].text = ThoughtTag(e.Kind);
+                    var text = e.Text;
+                    thinkTexts[i].text = e.Streaming ? text + caret : text;
+                    foreach (var kind in new[] { "think", "say", "call", "result", "event", "error" })
+                        thinkRows[i].EnableInClassList(kind, kind == e.Kind.ToString().ToLowerInvariant());
+                }
+            }
+
+            var state = t.State;
+            thinkState.text = state switch
+            {
+                LiveState.Thinking => $"THINKING {t.StateSeconds:0.0} s",
+                LiveState.Streaming => $"WRITING {t.StateSeconds:0.0} s",
+                LiveState.Acting => "ACTING",
+                _ => "IDLE",
+            };
+            thinkState.EnableInClassList("thinking", state == LiveState.Thinking);
+            thinkState.EnableInClassList("streaming", state == LiveState.Streaming);
+            thinkState.EnableInClassList("acting", state == LiveState.Acting);
+
+            if (Time.unscaledTime >= thinkStatsAt)
+            {
+                thinkStatsAt = Time.unscaledTime + 0.25f;
+                var s = $"{t.Source}";
+                if (t.Turns > 0)
+                    s += $"  ·  MODEL {t.LastModelSeconds:0.0} s (avg {t.AverageModelSeconds:0.0})";
+                if (t.LastFirstTokenSeconds >= 0f)
+                    s += $"  ·  FIRST TOKEN {t.LastFirstTokenSeconds:0.00} s";
+                if (t.LastToolSeconds >= 0f)
+                    s += $"  ·  TOOL {t.LastToolSeconds * 1000f:0} ms";
+                thinkStats.text = s;
+            }
+        }
 
         void BuildPilot()
         {
@@ -509,11 +621,22 @@ namespace BMB
             });
             pilotVeto = new Button(() => pilot.Veto = !pilot.Veto) { text = "VETO" };
             pilotGuard = new Button(() => pilot.Guard = !pilot.Guard) { text = "GUARD" };
-            foreach (var b in new[] { pilotTake, pilotVeto, pilotGuard })
+            pilotApi = new Button(() =>
+            {
+                var agent = ClaudeApiAgent.For(pilot);
+                if (agent.Running)
+                    agent.StopRun();
+                else
+                    agent.StartRun();
+            }) { text = "RUN CLAUDE API" };
+            pilotModel = new Button(() => ClaudeApiAgent.For(pilot).CyclePreset());
+            foreach (var b in new[] { pilotTake, pilotVeto, pilotGuard, pilotApi, pilotModel })
             {
                 b.AddToClassList("seg");
                 buttons.Add(b);
             }
+            Tip(pilotApi, "Route B: Claude flies the robot from inside the game over the Messages API (no MCP), and its reasoning streams into the CLAUDE · LIVE card. Needs ANTHROPIC_API_KEY");
+            Tip(pilotModel, "Model and effort of the in-game agent. Lower effort and smaller models answer faster; Opus 5.5 is the default");
             Tip(pilotTake, "Take the robot back from the AI pilot, or hand it over (P)");
             Tip(pilotVeto, "World-model veto: reject orders, and stop running ones, that are imagined to end in a fall");
             Tip(pilotGuard, "Surprise guard: after a world-model alarm hold the cautious gait for 2 s");
@@ -525,7 +648,7 @@ namespace BMB
             if (pilotCard == null)
                 return;
             var round = pilot != null ? pilot.Challenge : null;
-            var show = pilot != null && c != null && (pilot.Engaged || pilot.Order != null || (round != null && (round.Running || round.LastResult != null)));
+            var show = pilot != null && c != null;   // always: the card carries the in-game agent's launcher
             pilotCard.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
             if (!show)
                 return;
@@ -602,6 +725,15 @@ namespace BMB
             pilotFlag.EnableInClassList("danger", danger);
             pilotFlag.EnableInClassList("win", win);
 
+            if (pilotApi != null)
+            {
+                var agent = pilot.GetComponent<ClaudeApiAgent>();
+                var running = agent != null && agent.Running;
+                pilotApi.text = running ? "STOP CLAUDE API" : "RUN CLAUDE API";
+                pilotApi.EnableInClassList("on", running);
+                pilotModel.text = agent != null ? agent.PresetLabel : ClaudeApiAgent.Presets[0].label;
+                pilotModel.SetEnabled(!running);
+            }
             if (pilotTake != null)
             {
                 pilotTake.text = pilot.Engaged ? "TAKE CONTROL" : "HAND TO AI";
@@ -815,6 +947,7 @@ namespace BMB
             RefreshDrive();
             speedLimit?.Refresh();
             RefreshPilot(ready ? c : null);
+            RefreshThoughts(ready ? c : null);
         }
 
         void RefreshTool()

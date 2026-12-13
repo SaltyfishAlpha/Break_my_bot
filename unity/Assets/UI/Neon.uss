@@ -954,3 +954,71 @@ Button.btn .neon-icon {
     letter-spacing: 1px;
     margin-top: 4px;
 }
+
+/* ---- Claude live thoughts (top centre) --------------------------------------------------------------------------- */
+
+.think-card {
+    position: absolute;
+    top: 108px;
+    left: 50%;
+    margin-left: -330px;
+    width: 660px;
+    padding: 10px 14px;
+    display: none;
+}
+
+.think-state {
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--dim);
+    background-color: var(--fill);
+    border-radius: 10px;
+    padding: 2px 10px;
+}
+
+.think-state.thinking { color: #1A0F33; background-color: var(--violet); -unity-font-style: bold; }
+.think-state.streaming { color: #08131A; background-color: var(--accent); -unity-font-style: bold; }
+.think-state.acting { color: #1A1203; background-color: var(--amber); -unity-font-style: bold; }
+
+.think-list { margin-top: 6px; }
+
+.think-row {
+    flex-direction: row;
+    align-items: flex-start;
+    margin-bottom: 4px;
+}
+
+.think-tag {
+    width: 52px;
+    min-width: 52px;
+    font-size: 9px;
+    letter-spacing: 1.5px;
+    color: var(--dim);
+    margin-top: 2px;
+}
+
+.think-text {
+    flex-shrink: 1;
+    flex-grow: 1;
+    white-space: normal;
+    font-size: 12px;
+    color: var(--text);
+}
+
+.think-row.think .think-tag { color: var(--violet); }
+.think-row.think .think-text { color: var(--text-2); -unity-font-style: italic; }
+.think-row.say .think-tag { color: var(--text-2); }
+.think-row.call .think-tag { color: var(--accent); }
+.think-row.call .think-text { color: var(--accent); }
+.think-row.result .think-text { color: var(--dim); font-size: 11px; }
+.think-row.event .think-tag { color: var(--amber); }
+.think-row.event .think-text { color: var(--amber); }
+.think-row.error .think-tag { color: var(--red); }
+.think-row.error .think-text { color: var(--red); }
+
+.think-stats {
+    margin-top: 4px;
+    font-size: 10px;
+    color: var(--dim);
+    letter-spacing: 1px;
+}

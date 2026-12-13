@@ -24,6 +24,7 @@ namespace BMB.Editor.Mcp
 
         public static ClaudePilot Find(out object error)
         {
+            PilotThoughts.Instance.CallReceived();
             error = null;
             if (Override != null)
                 return Override;
@@ -63,8 +64,20 @@ namespace BMB.Editor.Mcp
 
         public static string S(JObject p, string key) => p?[key]?.Type == JTokenType.String ? p[key].Value<string>() : p?[key]?.ToString();
 
-        public static object Respond(PilotActionResult r) =>
-            r.accepted ? new SuccessResponse($"{r.outcome}: {r.detail}", r) : new ErrorResponse(r.outcome, r);
+        public static object Respond(PilotActionResult r)
+        {
+            var t = PilotThoughts.Instance;
+            t.Add(r.accepted ? ThoughtKind.Result : ThoughtKind.Error, $"{r.outcome}: {r.detail}");
+            t.ResultReturned();
+            return r.accepted ? new SuccessResponse($"{r.outcome}: {r.detail}", r) : new ErrorResponse(r.outcome, r);
+        }
+
+        /// <summary>A successful answer that is not an order result (observation, round status, settings): timing only.</summary>
+        public static object Ok(string message, object data)
+        {
+            PilotThoughts.Instance.ResultReturned();
+            return new SuccessResponse(message, data);
+        }
 
         /// <summary>
         /// After an accepted order, waits (simulated seconds, also capped in wall-clock time below the MCP timeout) for
@@ -134,7 +147,7 @@ namespace BMB.Editor.Mcp
             var pilot = PilotMcp.Find(out var error);
             if (pilot == null)
                 return error;
-            return new SuccessResponse("observation", pilot.Toolbox.Observe());
+            return PilotMcp.Ok("observation", pilot.Toolbox.Observe());
         }
     }
 
@@ -318,7 +331,7 @@ namespace BMB.Editor.Mcp
                                                       PilotMcp.B(@params, "turn_based") ?? false, out var why);
             if (status == null)
                 return new ErrorResponse(why);
-            return new SuccessResponse($"round {status.round}: goal at ({status.goal_x}, {status.goal_y}), {status.distance} m away, {status.time_limit_s} s",
+            return PilotMcp.Ok($"round {status.round}: goal at ({status.goal_x}, {status.goal_y}), {status.distance} m away, {status.time_limit_s} s",
                                        new { status, observation = pilot.Toolbox.Observe() });
         }
     }
@@ -336,7 +349,7 @@ namespace BMB.Editor.Mcp
             if (pilot == null)
                 return error;
             var status = pilot.Toolbox.ChallengeStatus();
-            return status == null ? new ErrorResponse("no challenge in this scene") : new SuccessResponse(status.running ? "round running" : "no round running", status);
+            return status == null ? new ErrorResponse("no challenge in this scene") : PilotMcp.Ok(status.running ? "round running" : "no round running", status);
         }
     }
 
@@ -367,7 +380,7 @@ namespace BMB.Editor.Mcp
                 pilot.VetoFallProb = Mathf.Clamp01(p);
             if (PilotMcp.B(@params, "release") == true)
                 pilot.Release();
-            return new SuccessResponse("pilot settings", new { veto = pilot.Veto, guard = pilot.Guard, veto_fall_prob = pilot.VetoFallProb, engaged = pilot.Engaged });
+            return PilotMcp.Ok("pilot settings", new { veto = pilot.Veto, guard = pilot.Guard, veto_fall_prob = pilot.VetoFallProb, engaged = pilot.Engaged });
         }
     }
 }

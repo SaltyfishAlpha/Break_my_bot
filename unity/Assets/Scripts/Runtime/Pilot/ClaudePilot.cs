@@ -145,6 +145,7 @@ namespace BMB
             Imagination = new PilotImagination(this);
             Subscribe();
             Active = this;
+            PilotThoughts.Instance.Attach(this);   // code-built setups (headless, tests) never get OnEnable
         }
 
         void OnEnable()
@@ -153,6 +154,7 @@ namespace BMB
             Imagination ??= new PilotImagination(this);
             Subscribe();
             Active = this;
+            PilotThoughts.Instance.Attach(this);
         }
 
         void OnDisable()
@@ -160,6 +162,7 @@ namespace BMB
             if (Engaged)
                 Release();
             Unsubscribe();
+            PilotThoughts.Instance.Detach();
             if (Active == this)
                 Active = null;
         }
