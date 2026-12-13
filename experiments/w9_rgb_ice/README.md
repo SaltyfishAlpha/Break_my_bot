@@ -365,3 +365,41 @@ Both models are swept over thresholds 0.2–0.8 on the same walking frames.
   2. a fresh held-out split, because `r2_test_appearance2` has now made a decision;
   3. rule 2 sized from round 2's episode variance: about 400 walking episodes for a 3-point margin, or a 5-point margin
      at about 150 episodes.
+
+## Round 3 (plan and decision rule fixed 2026-12-12, before its test data)
+**Why.** Round 2 is better on round-2 renders and worse on round 1's, and its rule-2 test was too small to decide.
+Round 3 trains **one model on both rounds' training data**. Its test split is new, larger, and covers both rendering
+styles.
+
+**Data:** `docs/unity_handoff.md` §14.9.
+- `r3_test`: new held-out families `bricks` and `marble`, 1 000 posed frames and 400 walking episodes. Half are
+  rendered in round 1's style and half in round 2's (per-frame `style`). It stays uninspected.
+- No new training data.
+
+**Training (Linux).** There is no candidate selection.
+- One TinySeg on `train` + `r2_train`: augmentation A, seed 0, 30 epochs, batch 32, lr 2e-3.
+- The checkpoint is chosen by pixel ice IoU on `val` + `r2_val`.
+- The threshold is the maximum corridor memory F1 on the pooled walking frames of `val` + `r2_val`.
+
+**Decision rule.** Round 3 replaces round 1's ONNX and `rgb_ice.threshold` only if all of these hold on `r3_test`.
+The comparison is round 3 at its threshold vs round 1 at 0.45, paired over walking episodes, with a 95 % bootstrap CI.
+1. **False slowdowns fall:** round 3 − round 1, CI upper bound < 0.
+2. **Privileged slowdowns kept** are non-inferior: round 3 − round 1, CI lower bound > −0.05.
+   - Round 2's episode variance (SD 0.026 at 148 episodes) puts the expected CI half-width at about 0.031 with 400
+     episodes.
+   - So a model that keeps as many slowdowns as round 1 passes. Round 2's 3-point margin with 148 episodes could not be
+     passed (round 2 results).
+3. **Better than the colour box:** corridor memory BEV F1, round 3 − colour (the box refit on `train` + `r2_train`), CI
+   lower bound > 0.
+4. **Both styles:** within each style half (`r1`, `r2`), by point estimate:
+   - round 3's false-slowdown rate is not above round 1's;
+   - its kept rate is not more than 0.05 below round 1's.
+
+**Reported, not decisive:**
+- the same metrics on the earlier, already-used splits (`r2_test_appearance2`, `r2_test_dim`, `test`,
+  `test_appearance`);
+- round 2's model on `r3_test`;
+- results by family, contrast and light.
+
+If round 3 fails, round 1 stays deployed and the report says so. This is the last RGB round before the Unity runtime
+(§14.6–14.7).

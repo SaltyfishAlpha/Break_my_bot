@@ -38,7 +38,7 @@ Working rules that apply to you:
 | W4–5 world model | Trained and exported: `export/models/go2_wm.onnx`, spec in the yaml `world_model`, Unity reference traces `go2_wm*.json`. See §11. Unity side done (2026-11-08): runner, surprisal + CUSUM in C#, ghost, Unity recalibration (`experiments/unity_wm/`) |
 | Terrain-risk ("vision") model, phases 1–2 | Trained and exported: `export/models/go2_terrain_risk.onnx` (height + visible-ice input), spec in the yaml `terrain_risk`, reference windows `go2_terrain_risk.json`. See §12. Needs a ray-cast grid with an ice flag, the ONNX, a HUD heat map, the slowdown trigger (v2: total risk; v1: ice excess) and ice colliders (visible / hidden, §12.5) |
 | W6–8 game | Unity (branch `unity-game`, merged into `main` 2026-12-09): Playground scene, disturbance tools, HUD, ghost, Isaac eval scenarios in Unity (`experiments/unity_eval/`), Claude pilot (`experiments/claude_pilot/`). Open: experiment 1, alarm → cautious gait |
-| RGB visible-ice model (W9) | Round 1 trained on the §14.1–14.5 data (2026-12-12): `export/models/go2_rgb_ice.onnx`, yaml `rgb_ice.threshold`, results in `experiments/w9_rgb_ice/`. Next: round-2 data (§14.8), then the runtime and closed loop (§14.6–14.7, after §12) |
+| RGB visible-ice model (W9) | Round 1 trained on the §14.1–14.5 data (2026-12-12): `export/models/go2_rgb_ice.onnx`, yaml `rgb_ice.threshold`, results in `experiments/w9_rgb_ice/`. Round 2 (§14.8 data) failed its rule; round 1 stays deployed. Next: round-3 test data (§14.9), then the runtime and closed loop (§14.6–14.7, after §12) |
 | W9–10 results | Later |
 
 ## 3. Your task: W3 Unity smoke test
@@ -640,3 +640,44 @@ are not regenerated.
   commit.
 - §14.7's closed loop (`BMB/Eval/RGB ice`) then uses the round-2 held-out families (`hex`, `planks`), whichever model
   wins round 2.
+
+### 14.9 Round 3 test data (written 2026-12-12, after round 2)
+**Why.**
+- Round 2's model (trained on round-2 data only) is better than round 1's on round-2 renders. It is worse on round 1's
+  own renders, and its kept-slowdown test was too small to decide. Results: `experiments/w9_rgb_ice/README.md`.
+- Round 3 trains one model on both rounds' training data, on Linux, with no new training data.
+- It needs **one fresh held-out test split** (`r2_test_appearance2` has now decided once), large enough for the
+  non-inferiority test, with **both rendering styles** in it.
+
+**Generator changes.**
+1. **Two new held-out families**, used only by `r3_test`. Both are procedural, like the others:
+   - `bricks`: running-bond bricks with mortar lines in a third colour, and a per-brick colour jitter;
+   - `marble`: low-frequency fractal noise with thin dark or light veins.
+
+   Neither is used in any other split. Nobody looks at `r3_test` images before the Linux evaluation has run; Linux runs
+   only `check_data` (numbers) on it first.
+2. **A per-level style**, alternating level by level:
+   - `r1`: round 1's `Apply` path with the family given by the caller. That is `ApplyIce` (no contrast floor),
+     `ApplyLight(heldOut: false)` (round 1's training light range) and round 1's distractors.
+   - `r2`: round 2's `Apply2` with `LightMode.Round2`. That gives the wide light, hard negatives, tinted tiles and the
+     ΔE ≥ 12 contrast floor.
+
+   Write per frame `"style": "r1" | "r2"`. Write `light` and `ice_contrast` for both styles; round 1's light is drawn
+   too, it just was not recorded then.
+3. Otherwise as §14.8:
+   - one family and one style per walking episode;
+   - v1 / v2 alternate;
+   - a fall ends an episode and the episode is redone until the quota is met;
+   - partial episodes are kept.
+
+**Splits** (written to `logs/rgb_data/r3_<split>/`):
+
+| split | seed | posed frames | walking episodes (15 s, 75 frames) | hidden ice | families | style |
+|---|---:|---:|---:|---:|---|---|
+| `r3_test` | 31 | 1 000 (half per family, half per style) | **400**: 100 per family × style | 0.5 | `bricks`, `marble` | `r1` / `r2`, alternating |
+| `r3_check` | 35 | 60 | 4 (one per training family, styles alternating) | 0.5 | training families | `r1` / `r2` |
+
+- That is about 31 000 frames, roughly 1.6 GB.
+- Put both splits in one archive. A tar is fine; say so in the name (`rgb_round3.tar`).
+- The manifest adds `"round": 3` and `episodes_by_family_style`.
+- Push the generator changes to `unity-game`.
