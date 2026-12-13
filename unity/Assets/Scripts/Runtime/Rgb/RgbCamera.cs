@@ -26,6 +26,12 @@ namespace BMB
     {
         public const string MountName = "front_camera";
 
+        /// <summary>
+        /// Overlay renderers (the risk heat map, the danger map) that the player sees on the default layer but the robot's own
+        /// camera must not: they are switched off around every <see cref="Capture"/>.
+        /// </summary>
+        public static readonly List<Renderer> HiddenOnCapture = new List<Renderer>();
+
         public Camera Cam { get; private set; }
         public RgbIceSpec Spec { get; private set; }
         public int Width => Spec.Camera.Width;
@@ -33,7 +39,7 @@ namespace BMB
 
         RenderTexture target;
         Texture2D readback;
-        TerrainRiskWindow window;
+        RiskWindowSpec window;
         float resolution;
 
         /// <summary>Adds the camera under the robot's <c>front_camera</c> link (no extra offset: the link is the mount).</summary>
@@ -91,7 +97,16 @@ namespace BMB
         /// <summary>Renders and returns the image: rows top first, RGB, 8 bit (W · H · 3 bytes).</summary>
         public byte[] Capture()
         {
+            var hidden = new List<(Renderer, bool)>();
+            foreach (var r in HiddenOnCapture)
+                if (r != null)
+                {
+                    hidden.Add((r, r.enabled));
+                    r.enabled = false;
+                }
             Cam.Render();
+            foreach (var (r, on) in hidden)
+                r.enabled = on;
             var previous = RenderTexture.active;
             RenderTexture.active = target;
             readback.ReadPixels(new Rect(0, 0, Width, Height), 0, 0, false);

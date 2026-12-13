@@ -70,6 +70,8 @@ namespace BMB
         bool trialLogged;
 
         public string Variant => variant;
+        /// <summary>The policy name the world model and the terrain-risk model use for this variant ("v1" / "v2"), or null (flat).</summary>
+        public string WorldModelSpecPolicy() => WorldModelSpec.PolicyName(variant);
         public RobotInterface Interface => itf;
         public Go2Body Body => body;
         public bool Initialized => builder != null;

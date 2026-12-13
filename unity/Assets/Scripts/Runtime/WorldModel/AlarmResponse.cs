@@ -26,6 +26,7 @@ namespace BMB
 
         readonly float policyDt;
         int holdUntil = -1;
+        int riskUntil = -1;
         int forcedFrom = int.MaxValue, forcedUntil = -1;
 
         public AlarmResponseMode Mode { get; set; }
@@ -71,6 +72,12 @@ namespace BMB
             }
         }
 
+        /// <summary>
+        /// The terrain-risk slowdown (docs/unity_handoff.md §12.2) fired at policy step <paramref name="step"/>: cautious for
+        /// <paramref name="holdSteps"/> steps from the next one, whatever the alarm mode. A later trigger extends it.
+        /// </summary>
+        public void OnRisk(int step, int holdSteps) => riskUntil = Mathf.Max(riskUntil, step + holdSteps);
+
         /// <summary>Cautious for steps from..until (inclusive) whatever the mode (evaluation arms `always`, `oracle-latch`).</summary>
         public void ForceCautious(int fromStep, int untilStep = int.MaxValue)
         {
@@ -79,14 +86,14 @@ namespace BMB
         }
 
         public bool IsCautious(int step) =>
-            Latched || step <= holdUntil || (step >= forcedFrom && step <= forcedUntil);
+            Latched || step <= holdUntil || step <= riskUntil || (step >= forcedFrom && step <= forcedUntil);
 
         /// <summary>Seconds of cautious gait left after <paramref name="step"/> (infinite if latched or forced to the end).</summary>
         public float SecondsLeft(int step)
         {
             if (!IsCautious(step))
                 return 0f;
-            var until = holdUntil;
+            var until = Mathf.Max(holdUntil, riskUntil);
             if (step >= forcedFrom && step <= forcedUntil)
                 until = Mathf.Max(until, forcedUntil);
             if (Latched || until == int.MaxValue)
@@ -101,6 +108,7 @@ namespace BMB
         public void Clear()
         {
             holdUntil = -1;
+            riskUntil = -1;
             Latched = false;
             PendingHistoryReset = false;
             Alarms = 0;

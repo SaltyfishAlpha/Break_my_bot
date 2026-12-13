@@ -59,19 +59,4 @@ namespace BMB
         public float[] RollDeg { get; set; }
         public float[] PitchDeg { get; set; }
     }
-
-    /// <summary>terrain_risk.window: nx × ny points of resolution m, yaw-aligned, centred on the base (x forward, y left).</summary>
-    public sealed class TerrainRiskSpec
-    {
-        public float Resolution { get; set; }
-        public TerrainRiskWindow Window { get; set; }
-    }
-
-    public sealed class TerrainRiskWindow
-    {
-        public int Nx { get; set; }
-        public int Ny { get; set; }
-        public float X0 { get; set; }
-        public float Y0 { get; set; }
-    }
 }

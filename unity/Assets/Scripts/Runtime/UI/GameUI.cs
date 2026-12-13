@@ -46,7 +46,7 @@ namespace BMB
         // world model card
         VisualElement wmCard, wmCusum;
         Label wmCal, wmSurprise, wmFall, wmAlarm, wmCaution;
-        Button cautionButton;
+        Button cautionButton, riskButton, dangerButton;
         SurprisalGraph wmGraph;
         Button ghostButton;
         NeonSlider ghostAhead;
@@ -345,6 +345,14 @@ namespace BMB
                 controls.Add(ghostAhead);
             }
             controls.Add(cautionButton);  // after the ghost controls
+            riskButton = new Button(ToggleRisk) { text = "RISK: OFF" };
+            riskButton.AddToClassList("seg");
+            Tip(riskButton, "Terrain-risk slowdown (§12): cast the ground ahead, show the fall-risk heat map and go cautious (≤ 0.3 m/s, 1 s) when the risk in your path is high. Click to cycle the ice input: OFF → ICE MAP (the level's own flag) → CAMERA (the robot's RGB model)");
+            controls.Add(riskButton);
+            dangerButton = new Button(ToggleDangerMap) { text = "DANGER MAP" };
+            dangerButton.AddToClassList("seg");
+            Tip(dangerButton, "Fall risk of the whole 24 × 24 m around you for a 0.6 m/s walk, worst of four headings (§12.3). Computed once when you click (a few seconds); click again to hide");
+            controls.Add(dangerButton);
             SampleFrom(manager.Controller);
         }
 
@@ -399,6 +407,7 @@ namespace BMB
             var resp = c.Response;
             var auto = resp != null && resp.Mode != AlarmResponseMode.Off;
             cautionButton?.EnableInClassList("on", auto);
+            RefreshRisk(c);
             if (wmCaution != null)
             {
                 var step = c.EpisodeStep;
@@ -416,6 +425,39 @@ namespace BMB
                 ghostAhead.style.display = ghost.Show ? DisplayStyle.Flex : DisplayStyle.None;
                 ghostAhead.Refresh();
             }
+        }
+
+        /// <summary>Cycles the terrain-risk assist's ice input: off, the level's ice map, the camera model.</summary>
+        public void ToggleRisk()
+        {
+            var c = manager != null ? manager.Controller : null;
+            if (c == null || !c.Initialized)
+                return;
+            RiskAssist.For(c).Cycle();
+        }
+
+        public void ToggleDangerMap()
+        {
+            var c = manager != null ? manager.Controller : null;
+            if (c == null || !c.Initialized)
+                return;
+            RiskAssist.For(c).ToggleDangerMap();
+        }
+
+        void RefreshRisk(Go2Controller c)
+        {
+            if (riskButton == null || c == null)
+                return;
+            var a = c.GetComponent<RiskAssist>();
+            var mode = a != null ? a.Mode : RiskAssistMode.Off;
+            riskButton.text = mode switch
+            {
+                RiskAssistMode.Privileged => "RISK: ICE MAP",
+                RiskAssistMode.Rgb => "RISK: CAMERA",
+                _ => "RISK: OFF",
+            };
+            riskButton.EnableInClassList("on", mode != RiskAssistMode.Off);
+            dangerButton?.EnableInClassList("on", a != null && a.DangerMapShown);
         }
 
         /// <summary>The player's auto-caution (Off / Hold); while the AI pilot drives, the same switch is its guard.</summary>
