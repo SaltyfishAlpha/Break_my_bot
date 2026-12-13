@@ -295,6 +295,7 @@ if g > h or spike: ALARM, g = 0
 
 
 ## 12. Terrain-risk ("vision") model (W6 phases 1 and 2, available)
+**Status, 2026-12-13: built on the Unity side.** `Runtime/TerrainRisk/` (runner, corridor trigger and hold, whole-level danger map, `RiskAssist` with the HUD buttons RISK and DANGER MAP and the heat map); tests `TerrainRiskTests` (§12.4 items 1-2) and `RiskGuardTests` (ray grid, §12.4 item 3). In the RGB closed loop the slowdown fired on 12-27 % of the updates depending on the ice source, nowhere near above the 20-45 % that §12.4 asks to report.
 **What it predicts.** From terrain height and visible ice, the probability that the robot falls within 0.5 s or 1 s if its base were at a given cell, facing along the grid's x axis, under the current command and policy.
 - It warns *before* the robot gets there. This complements the world model (§11), which notices a problem only after the fact.
 - "Vision" here means height from vertical ray casts, not a camera image, so Unity and Isaac see the same numbers.
@@ -420,6 +421,7 @@ COM, gains, PGS). Same protocol as Isaac:
   spends about 14 min in it. Skip the model in `always` and `oracle-latch`.
 
 ## 14. RGB visible-ice model (W9, Unity side)
+**Status, 2026-12-13: §14.1-14.7 built and run.** Data generators for rounds 1-3 (`RgbDataGenerator`), `RgbIceRunner` / `RgbIceProjection` / `IceMemoryMap` / `RgbIceSensor` (§14.6), parity tests against `go2_rgb_ice.json` (§14.7), and the closed loop `BMB/Eval/RGB ice` (12 runs, `experiments/w9_rgb_ice/closed_loop/unity/`). On the Unity quick bootstrap rule 3 is not met for v1; the formal summary on Linux is still to run.
 A small segmentation net reads the front camera and produces terrain-risk's `ice` input (§12.1), which today comes
 from the level's privileged ice map.
 - **Why.** In Isaac the ice input lifts the fall AUROC on visible ice from 0.75–0.79 to 0.91, and v1's ice-triggered

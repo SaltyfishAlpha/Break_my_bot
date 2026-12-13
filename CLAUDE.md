@@ -10,7 +10,7 @@ the robot uses a learned world model to predict outcomes, detect physics changes
 and adapt online.
 
 ## Current status
-- Phase: W9–10 results (report, demo video); RGB ice model round 3 deployed (2026-12-12), its Unity runtime + closed loop open   <!-- update at the start of every phase -->
+- Phase: W9–10 results (report, demo video); everything on the Unity side of the plan is built (2026-12-13), what is left is analysis, the report and the demo   <!-- update at the start of every phase -->
 - Last milestone done: W6–8 game + experiment 1, both engines (2026-12-11). Earlier: W4–5 world model, Isaac side (2026-11-07).
   - **Model.** `export/models/go2_wm.onnx`: 5-member Gaussian MLP ensemble. Its dynamics are trained on normal physics only, so
     ice and pushes stay surprising; its fall head is refit on the full randomization.
@@ -42,7 +42,9 @@ and adapt online.
         itself does not help.
       - v1 now slows only for the risk that visible ice adds (`trigger: ice_excess`): its ice falls dropped by 32 % and
         all falls by 16 %, but only when most of the ice is visible.
-  - **Open.** Unity side (`docs/unity_handoff.md` §12, §12.5).
+  - **Unity side done (2026-12-13).** The model runs in the game: `Runtime/TerrainRisk/` (window casts, ice input off / ice map / camera, corridor
+    trigger, hold through `AlarmResponse.OnRisk`, whole-level danger map), HUD buttons RISK and DANGER MAP, forward heat map; parity and
+    ray-grid tests (`TerrainRiskTests`, `RiskGuardTests`).
 - Done 2026-12-11: experiment 1, closed loop: world-model alarm → cautious gait / history reset (`experiments/w8_closed_loop/`).
   - **Verdict, both engines:**
     - The trigger detects well, but the alarm-triggered cautious gait never beat yoked alarms after Holm. The
@@ -116,7 +118,22 @@ and adapt online.
       - Corridor F1 vs the colour box: +0.47.
       - Both styles hold.
     - Unity: run `BMB/Sync models`, then rerun the RGB reference tests.
-  - **Open:** the runtime + closed loop (§14.6–14.7, after §12), which decides whether that trade pays.
+  - **Unity runtime and closed loop done (2026-12-13)** (`experiments/w9_rgb_ice/closed_loop/unity/README.md`; `RgbIceSensor`, `RgbIceProjection`, `IceMemoryMap`,
+    `BMB/Eval/RGB ice`, parity tests against `go2_rgb_ice.json`). 12 runs (4 arms × seeds 0-2, 324 robots per policy and arm). Falls per 100 m, v1:
+    none 3.59, privileged 3.07, rgb 4.22, colour 3.28; v2: 1.80, 1.20, 1.40, 1.66. On these numbers **rule 3 is not met for v1** (rgb is not better than none;
+    the privileged effect itself is not significant at this n). The Unity side only did a quick bootstrap; **the formal summary (`isaac/closed_loop_summary.py` on
+    that folder, paired CI over robots) is still to run on Linux.** Whether to deploy the RGB path is the user's call.
+- Done 2026-12-13 (Windows): the AI pilot sees through the Go2 camera, and the ten-level ladder.
+  - **In-game Claude agent (route B)**, `Runtime/Pilot/ClaudeApiAgent.cs`: the Messages API streamed straight into `PilotToolbox` (no MCP), reasoning streamed into the
+    CLAUDE · LIVE card (`PilotThoughts`), `VISION: CAMERA` (only the Go2's front camera, 640 × 360, no obstacle or ice lists) or `MAP` (the level's own lists). MCP round trips
+    are 12-19 ms; the wait is the model's turn (about 2 s for Haiku 5.5). Key: `ANTHROPIC_API_KEY` or the first line of `~/.anthropic/api_key`. Details and the Gauntlet experiment:
+    `experiments/claude_pilot/README.md`, `experiments/claude_pilot/vision/README.md`.
+  - **MAP vs CAMERA, Haiku 5.5 low effort.** Gauntlet (8 layouts × 2): MAP 15/16, CAMERA 5/16 (paired p 0.006). Ten-level ladder (3 seeds per level): MAP 22/30, CAMERA 15/30;
+    levels 1-5 equal (13/15 each), levels 6-10 MAP 9/15, CAMERA 2/15. Note: the Gauntlet ran in training mode, so its walls and pits were 16 cm (the limit), not the heights written
+    at the time (corrected in its README).
+  - **Ten-level ladder** (`VisionLevels`, `VisionLayout`, `VisionExperiment`): stairs, hills, rough ground, ice, walls, pits and scripted pushes, balls, payload, tugs, slippery ground; hard mode from
+    level 5. Ordered by measured difficulty (planner 5 seeds per level: 5 5 4 5 5 5 3 2 1 2). Material for the report: `report/material/levels/` (`make_figures.py`, `make_readme.py`).
+  - **Not run:** Sonnet 5.5 / Opus 5.5 on the same levels (menu `BMB/Eval/Vision experiment/Formal, the rest`), the Unity side of experiment 2 (foresight), more RGB closed-loop seeds.
 - Earlier: W3 smoke test, both sides. Python: `configs/robot_interface.yaml`, ONNX export, parity tests.
   Unity (`experiments/w3_unity/`): flat, rough and v2 walk in Unity physics; verification levels 1–4 of
   `docs/unity_handoff.md` §8 pass (ONNX ≤ 2.2e-6, obs ≤ 3.6e-7, kinematics ≤ 0.006 mm); 44 EditMode tests.
@@ -231,7 +248,7 @@ docs/         design notes
   - `ClaudePilot` executes high-level orders by writing `Go2Controller.CommandOverride` every policy step; `PilotDrive`
     is the pure walk-to / move logic.
   - `PilotToolbox` checks orders, waits for attention events and builds the structured observation. It is shared by the
-    MCP tools (`Editor/Mcp/`, its own asmdef on MCP for Unity) and the planned in-game API agent.
+    MCP tools (`Editor/Mcp/`, its own asmdef on MCP for Unity) and the in-game API agent (`ClaudeApiAgent`, with `PilotThoughts` for the live card).
   - `PilotImagination` / `DreamDriver` imagine orders with `WorldModelDreamer`, which takes a per-step command function.
   - `PilotChallenge` holds the goal, timer and score, and writes `experiments/claude_pilot/results.jsonl`.
   - `PilotView` draws the goal and paths; the AI PILOT card is in `GameUI`. P hands control over or takes it back.
@@ -360,6 +377,10 @@ Unity (Windows; editor menu or MCP `execute_menu_item`):
   `robot_move`, `robot_stop`, `robot_wait`, `robot_imagine`, `challenge_start`, `challenge_status`, `pilot_config`
   (restart the MCP server after changing a tool's parameters). Set `Application.runInBackground` so play continues
   unfocused; the pilot does this when it takes control.
+- RGB ice closed loop: `BMB/Eval/RGB ice` (arms none / privileged / rgb / colour, resumable) → `experiments/w9_rgb_ice/closed_loop/unity/runs/`.
+- Claude's pilot experiments: put the API key in `~/.anthropic/api_key` (outside the repo), then `BMB/Eval/Vision experiment/...` (calibrate the level with no model, quick check, MAP vs CAMERA
+  with Haiku 5.5, the ten-level ladder, the larger-model runs) → `experiments/claude_pilot/vision/`; `VisionShots` writes the level pictures and `levels.json` for the report.
+  Runs need Play mode in the Playground scene and the editor left alone (a recompile stops them); they are turn-based and run faster than real time.
 - Tests: MCP `run_tests` (EditMode, assembly `BMB.Tests.EditMode`), or with the project closed:
   `Unity.exe -batchmode -projectPath unity -runTests -testPlatform EditMode -testResults results.xml`.
   Keep a saved scene open: a modified untitled scene makes the test runner block on a save dialog.
