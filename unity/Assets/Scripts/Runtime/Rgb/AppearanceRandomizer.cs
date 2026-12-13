@@ -19,6 +19,8 @@ namespace BMB
         public static readonly string[] HeldOutFamilies = { "stripes", "cells" };
         /// <summary>Round 2 (docs/unity_handoff.md §14.8): two new held-out families, used only by r2_test_appearance2.</summary>
         public static readonly string[] Round2HeldOutFamilies = { "hex", "planks" };
+        /// <summary>Round 3 (§14.9): two new held-out families, used only by r3_test.</summary>
+        public static readonly string[] Round3HeldOutFamilies = { "bricks", "marble" };
 
         /// <summary>Light of a round-2 level: <see cref="Round2"/> the full wider range, <see cref="Round2Dim"/> only its dim tail.</summary>
         public enum LightMode { Round2, Round2Dim }
@@ -258,6 +260,44 @@ namespace BMB
                         }
                     break;
                 }
+                case "bricks":  // round 3 held out: running-bond bricks, mortar in a third colour, per-brick colour jitter
+                {
+                    var bw = rng.Next(28, 73);
+                    var bh = rng.Next(10, 29);
+                    var mortar = rng.Next(1, 4);
+                    var mortarColour = (Color32)Color.HSVToRGB(Range(rng, 0f, 1f), Range(rng, 0f, 0.3f), Range(rng, 0.45f, 0.9f));
+                    var seed = rng.Next();
+                    for (var y = 0; y < n; y++)
+                        for (var x = 0; x < n; x++)
+                        {
+                            var row = y / bh;
+                            var xs = x + (row & 1) * (bw / 2);
+                            var col = xs / bw;
+                            var gap = y % bh < mortar || xs % bw < mortar;
+                            var jitter = (Hash(seed, row, col) & 1023) / 1023f;
+                            px[y * n + x] = gap ? mortarColour : (Color32)Color.Lerp(a, b, 0.2f + 0.6f * jitter);
+                        }
+                    break;
+                }
+                case "marble":  // round 3 held out: low-frequency fractal noise with thin dark or light veins
+                {
+                    var noise = ValueNoise(rng, n, rng.Next(2, 5), 4);
+                    var warp = ValueNoise(rng, n, rng.Next(2, 4), 2);
+                    var veinFreq = Range(rng, 3f, 9f);
+                    var veinWidth = Range(rng, 0.02f, 0.06f);
+                    var veinColour = rng.Next(2) == 0 ? Color.Lerp(a, Color.black, 0.6f) : Color.Lerp(b, Color.white, 0.7f);
+                    for (var y = 0; y < n; y++)
+                        for (var x = 0; x < n; x++)
+                        {
+                            var i = y * n + x;
+                            var phase = (x + 0.35f * n * warp[i]) / n * veinFreq + noise[i] * 2f;
+                            var d = Mathf.Abs(Mathf.Repeat(phase, 1f) - 0.5f);
+                            var vein = Mathf.Clamp01(1f - d / veinWidth);
+                            var baseC = Color.Lerp(a, b, noise[i]);
+                            px[i] = (Color32)Color.Lerp(baseC, veinColour, Mathf.Pow(vein, 2f) * 0.9f);
+                        }
+                    break;
+                }
                 default:  // "cells" (held out): nearest of random seed points, each with its own colour
                 {
                     var k = rng.Next(12, 40);
@@ -412,7 +452,26 @@ namespace BMB
 
         // --- light -------------------------------------------------------------------------------------------
 
-        void ApplyLight(Random rng, bool heldOut)
+        /// <summary>
+        /// Round 1's appearance with the family chosen by the caller (§14.9 style "r1"): <see cref="ApplyIce"/> without the
+        /// contrast floor, round 1's training light range and round 1's distractors. The light is returned so that it can be
+        /// recorded; round 1 drew it too, it just was not written.
+        /// </summary>
+        public Appearance Apply1(int seed, string family, IReadOnlyList<Rect> patchAreas)
+        {
+            var rng = new Random(seed);
+            var ap = new Appearance { Family = family };
+            ApplyGround(rng, family);
+            ApplyIce(rng);
+            ap.Light = ApplyLight(rng, false);
+            if (camera != null)
+                camera.backgroundColor = Color.HSVToRGB(Range(rng, 0.52f, 0.62f), Range(rng, 0.1f, 0.5f), Range(rng, 0.6f, 1f));
+            if (patchAreas != null)
+                ApplyDistractors(rng, patchAreas);
+            return ap;
+        }
+
+        LightDraw ApplyLight(Random rng, bool heldOut)
         {
             float elev, intensity, kelvin, ambient;
             if (!heldOut)
@@ -429,15 +488,17 @@ namespace BMB
                 kelvin = rng.Next(2) == 0 ? Range(rng, 2500f, 4000f) : Range(rng, 7500f, 10000f);
                 ambient = rng.Next(2) == 0 ? Range(rng, 0.08f, 0.2f) : Range(rng, 0.6f, 0.8f);
             }
+            var azimuth = Range(rng, 0f, 360f);
             if (sun != null)
             {
-                sun.transform.rotation = Quaternion.Euler(elev, Range(rng, 0f, 360f), 0f);
+                sun.transform.rotation = Quaternion.Euler(elev, azimuth, 0f);
                 sun.intensity = intensity;
                 sun.color = Mathf.CorrelatedColorTemperatureToRGB(kelvin);
                 sun.shadows = LightShadows.Soft;
             }
             RenderSettings.ambientMode = AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(ambient, ambient, ambient);
+            return new LightDraw { ElevationDeg = elev, AzimuthDeg = azimuth, Intensity = intensity, Kelvin = kelvin, Ambient = ambient };
         }
 
         /// <summary>

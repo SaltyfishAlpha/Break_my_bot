@@ -44,7 +44,32 @@ namespace BMB.Editor
             public AppearanceRandomizer.LightMode Light2 = AppearanceRandomizer.LightMode.Round2;
             public string[] Families2 = AppearanceRandomizer.TrainFamilies;
             public int EpisodesPerFamily;
+
+            // Round 3 (docs/unity_handoff.md §14.9): every level has one (family, style); style "r1" = Apply1, "r2" = Apply2.
+            public bool Round3;
+            public (string family, string style)[] Cells3;
+            /// <summary>Walking episodes per cell of <see cref="Cells3"/>.</summary>
+            public int EpisodesPerCell;
+            /// <summary>Posed frames per level (0: <see cref="FramesPerLevel"/>).</summary>
+            public int PosedPerLevel;
         }
+
+        static (string, string)[] Cross(string[] families, params string[] styles) =>
+            families.SelectMany(f => styles.Select(s => (f, s))).ToArray();
+
+        // r3_test: 1 000 posed frames (half per family, half per style: 8 levels of 125 over the 4 cells, twice) and 400 walking
+        // episodes (100 per family × style), both held-out families, hidden ice 0.5.
+        static Options R3Test => new Options
+        {
+            Split = "r3_test", Seed = 31, Posed = 1000, PosedPerLevel = 125, EpisodesPerCell = 100, HiddenFraction = 0.5f, Round3 = true,
+            Cells3 = Cross(AppearanceRandomizer.Round3HeldOutFamilies, "r1", "r2"), Episodes = 400,
+        };
+        // r3_check: 60 posed frames, 4 walking episodes (one per training family, styles alternating).
+        static Options R3Check => new Options
+        {
+            Split = "r3_check", Seed = 35, Posed = 60, PosedPerLevel = 15, EpisodesPerCell = 1, HiddenFraction = 0.5f, Round3 = true,
+            Cells3 = AppearanceRandomizer.TrainFamilies.Select((f, i) => (f, i % 2 == 0 ? "r1" : "r2")).ToArray(), Episodes = 4,
+        };
 
         static Options R2(string split, int seed, int posed, int perFamily, float hidden, string[] families = null,
                           AppearanceRandomizer.LightMode light = AppearanceRandomizer.LightMode.Round2)
@@ -89,6 +114,12 @@ namespace BMB.Editor
 
         [MenuItem("BMB/RGB/Generate dataset")]
         public static void GenerateAll() => Start(new[] { Train, Val, Test, TestAppearance });
+
+        [MenuItem("BMB/RGB/Round 3/Generate check set (60 frames + 4 episodes)")]
+        public static void GenerateCheck3() => Start(new[] { R3Check });
+
+        [MenuItem("BMB/RGB/Round 3/Generate r3_test (1000 frames + 400 episodes)")]
+        public static void GenerateAll3() => Start(new[] { R3Test });
 
         [MenuItem("BMB/RGB/Round 2/Generate check set (60 frames + 4 episodes)")]
         public static void GenerateCheck2() => Start(new[] { R2Check });
@@ -373,7 +404,11 @@ namespace BMB.Editor
                                    ? ",\"round\":2,\"light_mode\":\"" + o.Light2 + "\",\"episodes_per_family\":" + o.EpisodesPerFamily +
                                      ",\"episodes_by_family\":{" + string.Join(",", (episodesByFamily ?? new Dictionary<string, int>()).OrderBy(kv => kv.Key).Select(kv => "\"" + kv.Key + "\":" + kv.Value)) + "}" +
                                      ",\"walks_started\":" + walksStarted + ",\"walks_ended_early\":" + walksEnded
-                                   : "") + "}";
+                                   : o.Round3
+                                       ? ",\"round\":3,\"episodes_per_cell\":" + o.EpisodesPerCell +
+                                         ",\"episodes_by_family_style\":{" + string.Join(",", (episodesByCell ?? new Dictionary<string, int>()).OrderBy(kv => kv.Key).Select(kv => "\"" + kv.Key + "\":" + kv.Value)) + "}" +
+                                         ",\"walks_started\":" + walksStarted + ",\"walks_ended_early\":" + walksEnded
+                                       : "") + "}";
                 File.WriteAllText(Path.Combine(dir, "manifest.json"), manifest);
             }
 
@@ -408,7 +443,9 @@ namespace BMB.Editor
 
             AppearanceRandomizer.LightDraw light;
 
-            void NewLevel(int seed, int appearanceSeed, string family = null)
+            string style;
+
+            void NewLevel(int seed, int appearanceSeed, string family = null, string levelStyle = null)
             {
                 DestroyLevel();
                 groundMaterial = new Material(W3Scenes.LevelMaterial()) { hideFlags = HideFlags.DontSave };
@@ -446,7 +483,16 @@ namespace BMB.Editor
                 }
                 Physics.SyncTransforms();
                 randomizer = new AppearanceRandomizer(sun, groundMaterial, zones, rig.Camera.Cam);
-                if (o.Round2)
+                style = levelStyle;
+                if (o.Round3)
+                {
+                    var ap = levelStyle == "r1"
+                        ? randomizer.Apply1(appearanceSeed, family, areas)
+                        : randomizer.Apply2(appearanceSeed, family, AppearanceRandomizer.LightMode.Round2, areas);
+                    appearance = ap.Family;
+                    light = ap.Light;
+                }
+                else if (o.Round2)
                 {
                     var ap = randomizer.Apply2(appearanceSeed, family ?? o.Families2[0], o.Light2, areas);
                     appearance = ap.Family;
@@ -499,10 +545,16 @@ namespace BMB.Editor
                 var q = spec.PosedFrames;
                 for (var i = 0; i < o.Posed; i++)
                 {
-                    if (i % FramesPerLevel == 0)
+                    if (i % (o.PosedPerLevel > 0 ? o.PosedPerLevel : FramesPerLevel) == 0)
                     {
                         var lc = levelCounter++;
-                        NewLevel(Seed(2, lc), Seed(3, lc), o.Round2 ? o.Families2[lc % o.Families2.Length] : null);
+                        if (o.Round3)
+                        {
+                            var cell = o.Cells3[lc % o.Cells3.Length];
+                            NewLevel(Seed(2, lc), Seed(3, lc), cell.family, cell.style);
+                        }
+                        else
+                            NewLevel(Seed(2, lc), Seed(3, lc), o.Round2 ? o.Families2[lc % o.Families2.Length] : null);
                     }
                     var policy = i % 2 == 0 ? "v1" : "v2";
                     var pq = policy == "v1" ? q.V1 : q.V2;
@@ -553,7 +605,45 @@ namespace BMB.Editor
                 public GameObject Robot, ControllerGo;
             }
 
-            IEnumerable<int> Walking() => o.Round2 ? WalkingRound2() : WalkingBatched();
+            IEnumerable<int> Walking() => o.Round3 ? WalkingRound3() : o.Round2 ? WalkingRound2() : WalkingBatched();
+
+            /// <summary>Round 3 (§14.9): as <see cref="WalkingRound2"/>, one new level per episode, but the quota is per
+            /// (family, style) cell; the cell with the fewest full episodes goes next, so styles alternate level by level.</summary>
+            IEnumerable<int> WalkingRound3()
+            {
+                var perFrame = Mathf.RoundToInt(1f / itf.Timing.PolicyDt / spec.RateHz);
+                var frameCountPerEpisode = Mathf.RoundToInt(o.EpisodeSeconds * spec.RateHz);
+                var decim = itf.Timing.Decimation;
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(Go2Setup.PrefabPath);
+                var cells = o.Cells3;
+                var done = new int[cells.Length];
+                var started = 0;
+                while (done.Any(d => d < o.EpisodesPerCell) && started < 8 * cells.Length * o.EpisodesPerCell)
+                {
+                    var ci = Array.IndexOf(done, done.Where(d => d < o.EpisodesPerCell).Min());
+                    NewLevel(Seed(4, started), Seed(5, started), cells[ci].family, cells[ci].style);
+                    var rng = new System.Random(Seed(6, started));
+                    var tile = tiles[rng.Next(tiles.Count)];
+                    var w = new Walker { Policy = done[ci] % 2 == 0 ? "v1" : "v2", Episode = started };
+                    w.Cmd = new Vector3(Lerp(rng, 0.3f, 1.0f), Lerp(rng, -0.2f, 0.2f), Lerp(rng, -0.5f, 0.5f));
+                    Spawn(prefab, w, new Vector3(tile.centre.x, 0f, tile.centre.y), Lerp(rng, -180f, 180f));
+                    var walkers = new List<Walker> { w };
+                    foreach (var f in RunWalkers(walkers, frameCountPerEpisode, perFrame, decim))
+                        yield return f;
+                    if (w.Active && w.Frames == frameCountPerEpisode)
+                        done[ci]++;
+                    else
+                        walksEnded++;
+                    DestroyWalkers(walkers);
+                    started++;
+                    episodesByCell = cells.Zip(done, (c, d) => (k: c.family + "/" + c.style, d)).ToDictionary(x => x.k, x => x.d);
+                }
+                walksStarted = started;
+                if (done.Any(d => d < o.EpisodesPerCell))
+                    UnityEngine.Debug.LogWarning($"[BMB] {o.Split}: stopped after {started} episodes, quotas not reached: {string.Join(", ", cells.Zip(done, (c, d) => c.family + "/" + c.style + "=" + d))}");
+            }
+
+            Dictionary<string, int> episodesByCell;
 
             IEnumerable<int> WalkingBatched()
             {
@@ -702,7 +792,9 @@ namespace BMB.Editor
                 var sb = new StringBuilder(kind == "walk" ? 600 + 3 * 37 * 47 * 8 : 300);
                 sb.Append("{\"i\":").Append(i).Append(",\"kind\":\"").Append(kind).Append("\",\"rgb\":\"rgb/").Append(name).Append(".png\",\"label\":\"label/")
                   .Append(name).Append(".png\",\"camera\":").Append(Pose(pos, quat)).Append(",\"appearance\":\"").Append(appearance).Append('"');
-                if (o.Round2)
+                if (o.Round3)
+                    sb.Append(",\"style\":\"").Append(style).Append('"');
+                if (o.Round2 || o.Round3)
                     sb.Append(",\"light\":{\"elevation_deg\":").Append(F(light.ElevationDeg)).Append(",\"azimuth_deg\":").Append(F(light.AzimuthDeg))
                       .Append(",\"intensity\":").Append(F(light.Intensity)).Append(",\"kelvin\":").Append(F(light.Kelvin))
                       .Append(",\"ambient\":").Append(F(light.Ambient)).Append("},\"ice_contrast\":")

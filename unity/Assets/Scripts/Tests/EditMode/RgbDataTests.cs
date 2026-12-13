@@ -153,5 +153,73 @@ namespace BMB.Tests
             Fill(rgb, label, w, 0, 20, 50, 1);     // ice everywhere, no ground to compare with
             Assert.AreEqual(-1f, RgbDataGenerator.IceContrast(rgb, label, w, h));
         }
+
+        [Test]
+        public void Round3_held_out_families_are_used_nowhere_else()
+        {
+            CollectionAssert.AreEquivalent(new[] { "bricks", "marble" }, AppearanceRandomizer.Round3HeldOutFamilies);
+            foreach (var f in AppearanceRandomizer.Round3HeldOutFamilies)
+            {
+                CollectionAssert.DoesNotContain(AppearanceRandomizer.TrainFamilies, f);
+                CollectionAssert.DoesNotContain(AppearanceRandomizer.HeldOutFamilies, f);
+                CollectionAssert.DoesNotContain(AppearanceRandomizer.Round2HeldOutFamilies, f);
+            }
+        }
+
+        [Test]
+        public void Round3_families_are_deterministic_varied_and_not_flat()
+        {
+            var r = Make(out var ground, out var go);
+            try
+            {
+                foreach (var family in AppearanceRandomizer.Round3HeldOutFamilies)
+                    foreach (var style in new[] { "r1", "r2" })
+                    {
+                        Apply(r, style, 7, family);
+                        var first = GroundBytes(ground);
+                        Apply(r, style, 7, family);
+                        CollectionAssert.AreEqual(first, GroundBytes(ground), $"{family}/{style} is deterministic");
+                        Apply(r, style, 8, family);
+                        CollectionAssert.AreNotEqual(first, GroundBytes(ground), $"{family}/{style} changes with the seed");
+                        var distinct = new System.Collections.Generic.HashSet<int>();
+                        for (var k = 0; k + 3 < first.Length; k += 4 * 97)
+                            distinct.Add(first[k] | first[k + 1] << 8 | first[k + 2] << 16);
+                        Assert.Greater(distinct.Count, 8, $"{family} has structure");
+                    }
+            }
+            finally
+            {
+                r.Dispose();
+                UnityEngine.Object.DestroyImmediate(go);
+                UnityEngine.Object.DestroyImmediate(ground);
+            }
+        }
+
+        static AppearanceRandomizer.Appearance Apply(AppearanceRandomizer r, string style, int seed, string family) =>
+            style == "r1" ? r.Apply1(seed, family, null) : r.Apply2(seed, family, AppearanceRandomizer.LightMode.Round2, null);
+
+        [Test]
+        public void Round1_style_light_is_the_training_range_and_is_returned()
+        {
+            var r = Make(out var ground, out var go);
+            try
+            {
+                for (var seed = 0; seed < 50; seed++)
+                {
+                    var l = r.Apply1(seed, "checker", null).Light;
+                    Assert.That(l.ElevationDeg, Is.InRange(AppearanceRandomizer.TrainElevation.x, AppearanceRandomizer.TrainElevation.y));
+                    Assert.That(l.Intensity, Is.InRange(AppearanceRandomizer.TrainIntensity.x, AppearanceRandomizer.TrainIntensity.y));
+                    Assert.That(l.Kelvin, Is.InRange(AppearanceRandomizer.TrainKelvin.x, AppearanceRandomizer.TrainKelvin.y));
+                    Assert.That(l.Ambient, Is.InRange(AppearanceRandomizer.TrainAmbient.x, AppearanceRandomizer.TrainAmbient.y));
+                    Assert.That(l.AzimuthDeg, Is.InRange(0f, 360f));
+                }
+            }
+            finally
+            {
+                r.Dispose();
+                UnityEngine.Object.DestroyImmediate(go);
+                UnityEngine.Object.DestroyImmediate(ground);
+            }
+        }
     }
 }
