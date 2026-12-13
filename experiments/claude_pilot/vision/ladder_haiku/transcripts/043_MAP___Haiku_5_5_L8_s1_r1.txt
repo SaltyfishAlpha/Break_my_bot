@@ -1,0 +1,35 @@
+# run 43: MAP · Haiku 5.5 | level 8 layout 1 rep 1
+# level 8 (Icy slope), seed 1: goal (12.7, 0.1); hill 20°, rise 45 cm, 3.6 m wide at (4.4, 0.0); ice μ 0.05 r 0.8 at (4.7, 0.1); rough 2.8×3.4 m, 6 cm at (8.9, 0.2); pit 1.4×2.0 m, 25 cm at (10.8, -0.3); ball 0.5 kg at 2.5 m/s from the left t = 8 s; push (0.0, -0.5) m/s at 7.0 m
+# outcome reached, success True, score 100, falls 0, orders 4, vetoes 0, halts 0, alarms 2, calls 7, sim 37 s, wall 21 s
+
+[EVENT ] Claude (claude-haiku-5-5, effort low) takes the controls
+[RESULT] observation
+[THINK ] Checking the ice and ramp layout near x=4.5, since the ice patch overlaps the ramp and I've already fallen three times. I'm working out the y-span the ice covers at that x, then comparing it to the ramp's span so I can find a route around it toward the goal at (12.7, 1.0).  I'm weighing a waypoint at y=2.6, which clears the ice by about 1.2 and the ramp by 0.5. The alternative at y=-1.8 only clears the ramp by 0.3, so I'm leaning toward the upper route and will walk it with a single waypoint.  
+[SAY   ] Ice sits right on the ramp approach (centre about 4.57, 0.45, radius 0.96). I'll route wide to the north of it, then head for the goal.
+[CALL  ] #200 walk to (4.5, 2.7) at 0.5 m/s
+[EVENT ] disturbed: ball: thrown: 0.5 kg at 2.5 m/s, p 1.3 N·s
+[RESULT] disturbed: ball: thrown: 0.5 kg at 2.5 m/s, p 1.3 N·s
+[RESULT] observation
+[EVENT ] disturbed: ball: hit RL_calf at 2.4 m/s (1.2 N·s)
+[THINK ] The robot was just struck by a ball and is tilting about 22 degrees, with an estimated 18% chance of falling within a second. I'm weighing whether to keep walking carefully toward the ramp or to stop and let it recover, and stopping looks like the better bet for stability, so I'll stop first.  
+[EVENT ] arrived: reached (4.5, 2.7), 0.30 m off, after 12.5 s
+[SAY   ] A ball hit the robot and it is now yawed 22° with a 18% fall risk at 1 s. I'll stop and let it settle before continuing.
+[CALL  ] #201 stand
+[RESULT] issued: order #201: stand
+[RESULT] observation
+[THINK ] I'm at (4.21, 2.65), clear of the ice edge at y 1.4. The pit spans x 9.8 to 11.8 and y -0.2 to 1.2, with the goal at (12.7, 1.0). I'm considering routing north around the pit, through (11.0, 2.8), before heading to the goal.  I need to keep the pit's y-extent plus a margin in mind, so the path has to stay at y of at least 1.8 near x 9.2 to 12.4. I'll go through (12.5, 2.6) first, since the rough terrain there is fine at 6 cm, and then head to the goal.  
+[SAY   ] The robot is recovered at (4.2, 2.65), clear of the ice. Next I'll run north of the pit (centred 10.8, 0.5) and approach the goal from above.
+[CALL  ] #202 walk to (12.4, 2.6) at 0.5 m/s
+[EVENT ] disturbed: push: dv=(0.03, -0.50) m/s, |dv| 0.50
+[RESULT] disturbed: push: dv=(0.03, -0.50) m/s, |dv| 0.50
+[EVENT ] alarm: world-model surprise alarm (spike |z| 156 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[RESULT] observation
+[THINK ] The walk is still running, so I'll keep waiting on it.  
+[SAY   ] Another push, but the robot is still upright and the walk is running. I'll let it continue.
+[EVENT ] arrived: reached (12.4, 2.6), 0.30 m off, after 19.1 s
+[RESULT] arrived: reached (12.4, 2.6), 0.30 m off, after 19.1 s
+[SAY   ] The robot is at (12.1, 2.7), about 1.8 m from the goal. Now I'll step down to the goal at (12.7, 1.0).
+[CALL  ] #203 walk to (12.7, 1.0) at 0.3 m/s
+[EVENT ] goal_reached: round 43 reached: reached the goal in 36.8 s (score 100)
+[RESULT] goal_reached: round 43 reached: reached the goal in 36.8 s (score 100)
+[EVENT ] Run ended: round ended (7 model calls)

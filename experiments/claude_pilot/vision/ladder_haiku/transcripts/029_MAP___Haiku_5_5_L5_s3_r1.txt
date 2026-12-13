@@ -1,0 +1,53 @@
+# run 29: MAP · Haiku 5.5 | level 5 layout 3 rep 1
+# level 5 (Wall and pit), seed 3: goal (12.1, -0.5); box 1.2×3.0 m, 30 cm at (4.1, 0.3); pit 1.6×2.4 m, 25 cm at (8.2, -0.5); push (0.0, -0.7) m/s at 6.2 m
+# outcome timeout, success False, score 79, falls 0, orders 12, vetoes 0, halts 1, alarms 4, calls 14, sim 90 s, wall 49 s
+
+[EVENT ] Claude (claude-haiku-5-5, effort low) takes the controls
+[RESULT] observation
+[THINK ] I'm placing the box at (4.1, 0.3) with a 3.0 width and a 1.2 length, and the pit at (8.2, -0.5) with a 2.4 width and a 1.6 length, with the goal at (12.1, -0.4). The route has to avoid both, and I'm still unsure whether the 3.0 runs along y, so I'm checking the box's footprint against that.  I'm taking the box's 3.0 width as running along y, which puts it at y from -1.2 to 1.8, and the pit's 2.4 width along y gives -1.7 to 0.7. I'll route below both, through y = -2.3, which keeps 0.6m clearance from the pit's lower edge.  
+[CALL  ] #81 walk to (3.0, -2.3) at 0.6 m/s
+[EVENT ] arrived: reached (3.0, -2.3), 0.30 m off, after 7.4 s
+[RESULT] arrived: reached (3.0, -2.3), 0.30 m off, after 7.4 s
+[CALL  ] #82 walk to (10.0, -2.3) at 0.6 m/s
+[EVENT ] disturbed: push: dv=(0.01, -0.70) m/s, |dv| 0.70
+[RESULT] disturbed: push: dv=(0.01, -0.70) m/s, |dv| 0.70
+[CALL  ] #83 walk to (12.1, -0.4) at 0.6 m/s
+[EVENT ] alarm: world-model surprise alarm (spike |z| 290 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[RESULT] alarm: world-model surprise alarm (spike |z| 290 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[THINK ] The robot has just been pushed to (6.34,-2.41), and its goal-directed path would cut diagonally past the pit's lower-left corner at (7.4,-1.7), coming within about 0.3 of it. I'll route it through (10,-2.3) first to keep clear of that corner.  I'm going to steer the robot toward (10,-2.4) and observe there before heading on to the goal.  
+[EVENT ] halted: halted by the world-model lookahead: going on with "walk to (12.1, -0.4) at 0.6 m/s" predicts P(fall within 1 s) up to 0.82 (> 0.50) within 1 s. The robot stopped at (8.7, -1.2); find another way.
+[CALL  ] #84 walk to (10.0, -2.4) at 0.6 m/s
+[RESULT] max_wait: order #84 still running after 8.0 s
+[THINK ] I think the robot is sitting in the pit, since its base height has dropped to 0.267 and the pit is 0.25 deep. It also looks like it's near the pit's edge, and it has fallen twice now. I'm checking the robot's x and y position against the pit's extent to confirm it's inside.  The robot's position sits just outside the pit's corner, but its imagined path heads toward the pit, where a fall is likely. Something looks off, so I'll stop and observe before moving on.  
+[CALL  ] #85 stand
+[RESULT] issued: order #85: stand
+[RESULT] observation
+[THINK ] I'm placing the robot at (9.13, -1.79) with yaw -37, and it looks like it's close to the pit edge, maybe on the rim. The goal is at (12.1, -0.4), about 61.8 degrees to the left. I'll route east-ish through (10.5, -2.2) first, and imagine that path to check it before moving.  
+[RESULT] imagined: walk to (11.0, -2.2) at 0.4 m/s: after 3.0 s at (9.2, -1.7), max P(fall within 1 s) 0.36
+[THINK ] The robot's heading is at -37, so I'm thinking about turning it back toward east first. Its yaw needs to go to about zero, so a short left turn with a positive angular velocity for roughly a second should do it.  
+[CALL  ] #86 move vx 0.00 vy 0.00 wz 0.50 for 1.3 s
+[EVENT ] done: moved for 1.3 s
+[RESULT] done: moved for 1.3 s
+[THINK ] The pit sits at roughly x 7.4 to 9.0, and the robot is right at its eastern edge, so I need to get clear of it. I'll walk east to about (10.5, -1.8), holding a yaw near -7.6 at a speed of 0.4, since I'm running short on time.  I'm settling on the final target point at (10.8, -2.0) to finish the move clear of the pit.  
+[CALL  ] #87 walk to (10.8, -2.1) at 0.4 m/s
+[RESULT] max_wait: order #87 still running after 15.0 s
+[THINK ] I'm stuck: the walk isn't progressing, so the robot may be blocked, possibly by the pit edge it won't step into. My guess is it's caught on the rim, so I'm considering a direct velocity move forward, since the edge sits at x=9.0 and the robot is already at 9.07, moving east only pushes it further from the edge.  I'm weighing whether to imagine the move first, but time is limited and imagining costs little, so I'll skip it and just execute.  
+[CALL  ] #88 move vx 0.30 vy -0.20 wz 0.00 for 2.0 s
+[EVENT ] done: moved for 2.0 s
+[RESULT] done: moved for 2.0 s
+[THINK ] The robot still isn't moving, so I suspect the pit is pinning the policy in place, or the robot is sitting on its rim. With about 29 seconds left, I'm weighing a few directions: backing west toward x=8 is risky since that heads into the pit, so I'm leaning toward pure backward or north-east movement instead. I'll test a small forward-x command of 0.5 for 2 seconds with no lateral velocity.  Testing that small forward move, I'll see how the robot responds.  
+[CALL  ] #89 move vx 0.50 vy 0.00 wz 0.00 for 2.5 s
+[EVENT ] done: moved for 2.5 s
+[RESULT] done: moved for 2.5 s
+[THINK ] I'm wondering whether the robot is blocked by something unseen, like a barrier or the pit edge that the policy won't cross, since it stays pinned and commands produce no motion. I could try turning in place and then walking toward the goal, perhaps with a forward speed of 0.5 and a turn of -0.3. It may also be physically caught on the pit rim, since its height is 0.24 instead of the usual 0.36.  I'm going to try moving sideways instead, with a leftward velocity of 0.5 combined with a slight forward component. The pit lies to the west and the robot sits just outside its eastern edge, so that direction should be clear.  
+[CALL  ] #90 move vx 0.20 vy 0.50 wz 0.00 for 2.0 s
+[EVENT ] done: moved for 2.0 s
+[RESULT] done: moved for 2.0 s
+[THINK ] I'm at (9.2,-0.97) now, and the pit sits within 0.2 of me near the east edge. The goal is at (12.1,-0.4), bearing 13°, and the path heads east-northeast, away from the pit. I'll walk straight there at speed 0.5 instead of stopping to think it through first.  
+[CALL  ] #91 walk to (12.1, -0.4) at 0.5 m/s
+[RESULT] max_wait: order #91 still running after 20.0 s
+[THINK ] The robot is stuck again with 4.8 seconds left. I doubt it can cover 2.96 meters in that time at a reasonable speed, but I'll try a fast forward move anyway: linear velocity 0.8 for 4 seconds, no rotation.  
+[CALL  ] #92 move vx 0.80 vy 0.20 wz 0.00 for 4.0 s
+[EVENT ] timeout: round 29 timeout: time is up, 3.0 m from the goal (score 79)
+[RESULT] timeout: round 29 timeout: time is up, 3.0 m from the goal (score 79)
+[EVENT ] Run ended: round ended (14 model calls)

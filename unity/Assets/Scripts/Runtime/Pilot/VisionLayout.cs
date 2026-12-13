@@ -20,7 +20,51 @@ namespace BMB
     /// </summary>
     public sealed class VisionLayout
     {
-        public enum Kind { Ice, Box, Pit }
+        public enum Kind
+        {
+            /// <summary>Visible low-friction patch (disc).</summary>
+            Ice,
+            /// <summary>Raised block (a wall to go round when it is tall).</summary>
+            Box,
+            /// <summary>Open hole.</summary>
+            Pit,
+            /// <summary>Stairs up, plateau, stairs down: passable, a walk over rough footing.</summary>
+            Stairs,
+            /// <summary>A hill (ramp up, plateau, ramp down): passable.</summary>
+            Ramp,
+            /// <summary>A rough patch: passable.</summary>
+            Rough,
+        }
+
+        /// <summary>What the player does to the robot during a round, scripted: a trigger (time into the round, or progress towards the goal) and an action.</summary>
+        public enum EventKind { Push, Ball, Payload, Friction, Tug }
+
+        public sealed class ScriptEvent
+        {
+            public EventKind Kind;
+            /// <summary>True: <see cref="At"/> is seconds into the round (simulated); false: metres of progress along the way to the goal.</summary>
+            public bool ByTime;
+            public float At;
+            /// <summary>Push: Δv (m/s) in the start frame (x forward, y left). Ball: y = side (+1 left, −1 right), x = speed (m/s). Tug: force (N) in the start frame.</summary>
+            public Vector2 Vec;
+            /// <summary>Ball mass (kg), payload (kg added), friction μ of the whole ground.</summary>
+            public float Value;
+            /// <summary>Tug duration (s).</summary>
+            public float Seconds;
+
+            public override string ToString()
+            {
+                var when = ByTime ? $"t = {At:0} s" : $"at {At:0.0} m";
+                return Kind switch
+                {
+                    EventKind.Push => $"push ({Vec.x:0.0}, {Vec.y:0.0}) m/s {when}",
+                    EventKind.Ball => $"ball {Value:0.0} kg at {Vec.x:0.0} m/s from the {(Vec.y >= 0 ? "left" : "right")} {when}",
+                    EventKind.Payload => $"payload {Value:+0.0;-0.0} kg {when}",
+                    EventKind.Friction => $"ground μ {Value:0.00} {when}",
+                    _ => $"tug ({Vec.x:0}, {Vec.y:0}) N for {Seconds:0.0} s {when}",
+                };
+            }
+        }
 
         public sealed class Hazard
         {
@@ -30,18 +74,33 @@ namespace BMB
             /// <summary>Extent along local x and y (box, pit); ice uses <see cref="Radius"/>.</summary>
             public Vector2 Size;
             public float Radius;
-            /// <summary>Box height or pit depth (m); ice μ for <see cref="Kind.Ice"/>.</summary>
+            /// <summary>Box height, pit depth, step height or hill rise (m); rough: the noise height.</summary>
             public float Height;
             public float Mu;
+            public int Steps;
+            public float SlopeDeg;
 
-            public override string ToString() => Kind == Kind.Ice
-                ? $"ice μ {Mu:0.00} r {Radius:0.0} at ({Centre.x:0.0}, {Centre.y:0.0})"
-                : $"{Kind.ToString().ToLowerInvariant()} {Size.x:0.0}×{Size.y:0.0} m, {Height * 100:0} cm at ({Centre.x:0.0}, {Centre.y:0.0})";
+            /// <summary>Terrain the robot is meant to walk over: it does not block the route.</summary>
+            public bool Passable => Kind is Kind.Stairs or Kind.Ramp or Kind.Rough;
+
+            public override string ToString() => Kind switch
+            {
+                Kind.Ice => $"ice μ {Mu:0.00} r {Radius:0.0} at ({Centre.x:0.0}, {Centre.y:0.0})",
+                Kind.Stairs => $"stairs {Steps}×{Height * 100:0} cm, {Size.y:0.0} m wide at ({Centre.x:0.0}, {Centre.y:0.0})",
+                Kind.Ramp => $"hill {SlopeDeg:0}°, rise {Height * 100:0} cm, {Size.y:0.0} m wide at ({Centre.x:0.0}, {Centre.y:0.0})",
+                _ => $"{Kind.ToString().ToLowerInvariant()} {Size.x:0.0}×{Size.y:0.0} m, {Height * 100:0} cm at ({Centre.x:0.0}, {Centre.y:0.0})",
+            };
         }
 
         public int Seed;
+        /// <summary>1-10 for the ladder (<see cref="VisionLevels"/>), 0 for the plain Gauntlet of <see cref="Make"/>.</summary>
+        public int Level;
+        public string Name = "";
         public Vector2 Goal;
         public readonly List<Hazard> Hazards = new List<Hazard>();
+        public readonly List<ScriptEvent> Events = new List<ScriptEvent>();
+        /// <summary>The disturbance limits this level needs: true = hard mode (obstacles above 16 cm, pushes above 0.5 m/s, balls above 7.5 N·s ...).</summary>
+        public bool HardMode;
 
         public static VisionLayout Make(int seed)
         {
@@ -69,6 +128,8 @@ namespace BMB
         {
             foreach (var h in Hazards)
             {
+                if (h.Passable)
+                    continue;
                 if (h.Kind == Kind.Ice)
                 {
                     if ((p - h.Centre).magnitude <= h.Radius + margin)
@@ -82,9 +143,11 @@ namespace BMB
 
         public string Describe()
         {
-            var sb = new System.Text.StringBuilder($"seed {Seed}: goal ({Goal.x:0.0}, {Goal.y:0.0})");
+            var sb = new System.Text.StringBuilder($"{(Level > 0 ? $"level {Level} ({Name}), " : "")}seed {Seed}: goal ({Goal.x:0.0}, {Goal.y:0.0})");
             foreach (var h in Hazards)
                 sb.Append("; ").Append(h);
+            foreach (var e in Events)
+                sb.Append("; ").Append(e);
             return sb.ToString();
         }
 
@@ -110,11 +173,22 @@ namespace BMB
                 else
                     manager.PlaceObstacle(new GroundFeature
                     {
-                        type = h.Kind == Kind.Box ? GroundFeatureType.Box : GroundFeatureType.Pit,
-                        // size: x = width (across the feature's forward), y = length along it; the feature's forward is the robot's
+                        type = h.Kind switch
+                        {
+                            Kind.Box => GroundFeatureType.Box,
+                            Kind.Pit => GroundFeatureType.Pit,
+                            Kind.Stairs => GroundFeatureType.Stairs,
+                            Kind.Ramp => GroundFeatureType.Ramp,
+                            _ => GroundFeatureType.Rough,
+                        },
+                        // size: x = width (across the feature's forward), y = length along it (stairs and hills get their natural length);
+                        // the feature's forward is the robot's
                         size = new Vector2(h.Size.y, h.Size.x),
                         yawDeg = yaw,
                         height = h.Height,
+                        steps = h.Kind == Kind.Stairs ? Mathf.Max(1, h.Steps) : 3,
+                        slopeDeg = h.Kind == Kind.Ramp ? h.SlopeDeg : 15f,
+                        seed = Seed * 31 + 7,
                     }, world);
             }
         }
@@ -132,7 +206,7 @@ namespace BMB
         /// </summary>
         public List<Vector2> PlanRoute(float margin = 0.7f)
         {
-            const float Step = 0.25f, LatStep = 0.25f, LatMax = 4f;
+            const float Step = 0.25f, LatStep = 0.25f, LatMax = 5f;
             var stations = Mathf.CeilToInt(Goal.x / Step);
             var lanes = Mathf.RoundToInt(2f * LatMax / LatStep) + 1;
             float Lat(int j) => -LatMax + j * LatStep;

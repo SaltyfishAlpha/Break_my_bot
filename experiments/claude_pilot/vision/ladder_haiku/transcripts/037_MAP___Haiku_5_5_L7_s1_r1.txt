@@ -1,0 +1,36 @@
+# run 37: MAP · Haiku 5.5 | level 7 layout 1 rep 1
+# level 7 (Gauntlet+), seed 1: goal (13.7, -0.4); ice μ 0.05 r 1.1 at (2.8, 0.1); box 1.2×2.4 m, 35 cm at (5.2, 0.3); pit 1.4×2.0 m, 30 cm at (7.9, 0.1); stairs 3×12 cm, 3.4 m wide at (10.8, 0.0); push (0.0, -0.6) m/s at 4.2 m; payload +2.5 kg t = 7 s
+# outcome reached, success True, score 100, falls 0, orders 5, vetoes 0, halts 1, alarms 6, calls 7, sim 45 s, wall 24 s
+
+[EVENT ] Claude (claude-haiku-5-5, effort low) takes the controls
+[RESULT] observation
+[THINK ] I'm sorting out the obstacles: a box at (5.2, 0.8) with a 5.4° heading, a pit at (7.8, 0.8), and an ice patch at (2.65, 0.25) with radius 1.24. The box's dimensions don't add up cleanly, so I'm weighing whether its width is 2.4 or 1.2, and I'm leaning toward routing well clear of it, either below y ≈ -2 or above y ≈ 3.  I'm checking the route past the ice patch: at y = -1.8 it stays clear, and a waypoint at (2.0, -2.0) keeps about 2.3 m of clearance. The straight line from the origin to that waypoint also looks safe. Time is tight at 90 s, so I'm weighing whether 0.4 m/s is fast enough.  
+[SAY   ] The route is blocked by ice to the front-left and a box and pit straight ahead, so I'll swing wide to the right, south of all three, then head for the goal.
+[CALL  ] #167 walk to (2.0, -2.0) at 0.4 m/s
+[EVENT ] disturbed: payload: +2.5 kg, COM (0, 0, 0) cm
+[RESULT] disturbed: payload: +2.5 kg, COM (0, 0, 0) cm
+[RESULT] imagined: walk to (9.5, -2.0) at 0.4 m/s: after 2.0 s at (2.2, -1.8), max P(fall within 1 s) 0.04
+[EVENT ] arrived: reached (2.0, -2.0), 0.30 m off, after 8.2 s
+[THINK ] A payload just got added, and the robot is sitting at (1.56, -1.72) with yaw -33. The ice seems to have shifted from (2.65, 0.25) to (2.81, 0.42), so it may be a patch that drifts. I'm still heading to (9.5, -2.0) while avoiding it, and I'm checking how far that point is from the box around (5.2, 0.8).  I'm checking the clearance from the box, which spans roughly y from -0.4 to 2.0. At y = -2 that leaves about 1.6 of room, so the route to (9.5, -2.0) looks fine.  
+[SAY   ] A 2.5 kg payload was added, but the route is still clear, so I'll continue south-east toward the far side of the box and pit.
+[CALL  ] #168 walk to (9.5, -2.0) at 0.4 m/s
+[EVENT ] disturbed: push: dv=(0.06, -0.60) m/s, |dv| 0.60
+[RESULT] disturbed: push: dv=(0.06, -0.60) m/s, |dv| 0.60
+[EVENT ] alarm: world-model surprise alarm (spike |z| 248 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[THINK ] I'm nudged toward the south-ish direction, which pushes me sideways, and I'm now at about (4.35, -1.89). The box sits roughly 2.8 units away, and since I'm still clear of it, I'll keep heading on toward (9.5, -2).  
+[SAY   ] A push knocked me sideways but I'm still clear of the box, so I'll keep heading for the south waypoint.
+[CALL  ] #169 walk to (9.5, -2.0) at 0.4 m/s
+[EVENT ] arrived: reached (9.5, -2.0), 0.30 m off, after 10.5 s
+[RESULT] arrived: reached (9.5, -2.0), 0.30 m off, after 10.5 s
+[THINK ] I'm heading to the goal at (13.7, 0.9). The stairs at (10.8, 1.0) are only 12 cm high, so they should be fine to cross. The pit at (7.8, 0.8) is off to the side since I'm at y = -2, so I'll walk straight there.  
+[SAY   ] I'm past the box and pit on the south side, so I'll head straight for the goal. The stairs ahead are only 12 cm high.
+[CALL  ] #170 walk to (13.7, 0.9) at 0.5 m/s
+[EVENT ] alarm: world-model surprise alarm (spike |z| 14 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[RESULT] alarm: world-model surprise alarm (spike |z| 14 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[THINK ] The robot is yawed about 33 degrees and still spinning, so the stair surprise has thrown it off. The guard is already active, so I'll let it settle first. Then I'll simply re-issue the walk to the goal at 0.3 speed, without a stop-and-wait in between.  
+[EVENT ] halted: halted by the world-model lookahead: going on with "walk to (13.7, 0.9) at 0.5 m/s" predicts P(fall within 1 s) up to 0.86 (> 0.50) within 1 s. The robot stopped at (12.6, -0.8); find another way.
+[SAY   ] The stairs triggered a surprise alarm and I'm yawed 33° and still turning. I'll let the guard settle and re-aim at the goal at a cautious speed.
+[CALL  ] #171 walk to (13.7, 0.9) at 0.3 m/s
+[EVENT ] goal_reached: round 37 reached: reached the goal in 44.7 s (score 100)
+[RESULT] goal_reached: round 37 reached: reached the goal in 44.7 s (score 100)
+[EVENT ] Run ended: round ended (7 model calls)

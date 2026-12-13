@@ -1,0 +1,16 @@
+# run 5: MAP · Haiku 5.5 | level 1 layout 3 rep 1
+# level 1 (Open field), seed 3: goal (11.8, -0.7); push (0.0, -0.3) m/s at 6.0 m
+# outcome reached, success True, score 100, falls 0, orders 2, vetoes 0, halts 0, alarms 3, calls 4, sim 17 s, wall 7 s
+
+[EVENT ] Claude (claude-haiku-5-5, effort low) takes the controls
+[RESULT] observation
+[SAY   ] Clear ground ahead with no obstacles or ice reported, so I'll walk straight to the goal.
+[CALL  ] #8 walk to (11.8, 0.1) at 0.8 m/s
+[EVENT ] disturbed: push: dv=(0.02, -0.30) m/s, |dv| 0.30
+[RESULT] disturbed: push: dv=(0.02, -0.30) m/s, |dv| 0.30
+[EVENT ] alarm: world-model surprise alarm (spike |z| 122 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[SAY   ] The robot was shoved sideways but is still on course, 5.8 m from the goal. Continuing the walk.
+[CALL  ] #9 walk to (11.8, 0.1) at 0.8 m/s
+[EVENT ] goal_reached: round 5 reached: reached the goal in 17.1 s (score 100)
+[RESULT] goal_reached: round 5 reached: reached the goal in 17.1 s (score 100)
+[EVENT ] Run ended: round ended (4 model calls)

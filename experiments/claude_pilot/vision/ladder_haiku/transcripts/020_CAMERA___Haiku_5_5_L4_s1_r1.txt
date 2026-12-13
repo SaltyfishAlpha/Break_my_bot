@@ -1,0 +1,26 @@
+# run 20: CAMERA · Haiku 5.5 | level 4 layout 1 rep 1
+# level 4 (Thin ice), seed 1: goal (11.9, 0.3); ice μ 0.05 r 1.3 at (3.6, -0.1); rough 3.0×3.4 m, 6 cm at (7.6, 0.4); ball 0.4 kg at 2.5 m/s from the left t = 9 s
+# outcome reached, success True, score 100, falls 0, orders 3, vetoes 0, halts 0, alarms 7, calls 5, sim 31 s, wall 15 s
+
+[EVENT ] Claude (claude-haiku-5-5, effort low) takes the controls
+[RESULT] observation  [+ camera image, 11 KB]
+[THINK ] I'm checking the pale patch ahead, which could be ice even though the list says empty. It looks slightly ahead of center, roughly 3 to 4 meters away, so I'm weighing a small detour around it toward the goal at bearing 0, perhaps first toward a point near (4, -1.5).  I'm going to steer slightly to the side and check how the picture looks, aiming for a waypoint around (4, -1.0).  
+[SAY   ] The picture shows a pale, glossy patch straight ahead, which could be ice. I'll swing right of it with a waypoint and check the view as I go.
+[CALL  ] #45 walk to (4.0, -1.2) at 0.5 m/s
+[EVENT ] alarm: world-model surprise alarm (CUSUM g 30 > h 29): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[RESULT] alarm: world-model surprise alarm (CUSUM g 30 > h 29): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s  [+ camera image, 11 KB]
+[THINK ] The robot slipped on the ice and is now yawed about 20 degrees, with the ice patch sitting off to its left. It's moving at roughly (2.88, -0.74), so I'll keep going carefully to the right and forward. The plan is to wait for the guard, then walk on to (6, -1.5).  
+[EVENT ] disturbed: ball: thrown: 0.4 kg at 2.5 m/s, p 1.0 N·s
+[EVENT ] alarm: world-model surprise alarm (CUSUM g 29 > h 29): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[EVENT ] disturbed: ball: hit RL_calf at 1.7 m/s (0.7 N·s)
+[EVENT ] arrived: reached (4.0, -1.2), 0.30 m off, after 11.1 s
+[SAY   ] The robot slid onto ice, and the guard has capped its speed. The pale patch is now on my left, so I'll keep to the right and move on carefully.
+[CALL  ] #46 walk to (6.0, -1.5) at 0.4 m/s
+[EVENT ] arrived: reached (6.0, -1.5), 0.30 m off, after 7.8 s
+[RESULT] arrived: reached (6.0, -1.5), 0.30 m off, after 7.8 s  [+ camera image, 12 KB]
+[THINK ] I've been hit by the ball, so now I need to keep going toward the goal, heading northeast. About 71 seconds remain and the distance is roughly 6.6, so I'll walk straight there. My next waypoint is (11.9, 1.2) at a speed of 0.5.  
+[SAY   ] I'm past the ice and clear of the thrown ball. Heading for the goal now.
+[CALL  ] #47 walk to (11.9, 1.2) at 0.6 m/s
+[EVENT ] goal_reached: round 20 reached: reached the goal in 30.5 s (score 100)
+[RESULT] goal_reached: round 20 reached: reached the goal in 30.5 s (score 100)  [+ camera image, 10 KB]
+[EVENT ] Run ended: round ended (5 model calls)

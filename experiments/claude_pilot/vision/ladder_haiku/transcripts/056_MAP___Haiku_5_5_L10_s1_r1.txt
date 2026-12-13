@@ -1,0 +1,59 @@
+# run 56: MAP · Haiku 5.5 | level 10 layout 1 rep 1
+# level 10 (Everything), seed 1: goal (14.9, -0.5); ice μ 0.05 r 1.0 at (2.3, 0.0); box 1.2×3.0 m, 35 cm at (4.2, 1.4); box 1.2×3.0 m, 35 cm at (6.3, -1.7); hill 18°, rise 40 cm, 3.6 m wide at (8.6, -0.2); rough 2.4×3.4 m, 6 cm at (11.4, -0.5); pit 1.4×2.0 m, 30 cm at (13.0, 0.0); payload +3.0 kg t = 4 s; push (0.0, -1.0) m/s at 5.0 m; ground μ 0.60 at 7.0 m; tug (0, 120) N for 0.8 s at 10.4 m; ball 1.0 kg at 4.0 m/s from the left t = 15 s
+# outcome reached, success True, score 100, falls 0, orders 6, vetoes 0, halts 1, alarms 15, calls 15, sim 46 s, wall 58 s
+
+[EVENT ] Claude (claude-haiku-5-5, effort low) takes the controls
+[RESULT] observation
+[THINK ] I'm checking the ice patch ahead, which sits right on the straight line to the goal, so I need a detour. I'm working out how far the path has to stay from the ice center, roughly 1.84 once the radius and clearance are added, and considering routes above or below it. There's also a box at (4.1, 1.7) that I still need to account for.  I'm sketching a waypoint to the south of the ice, around (1.0, -1.5), and checking its distance from the ice center, which comes out to about 2.08, so it clears the threshold. I'm weighing the box positions against the next point too, though the box dimensions are still unclear.  
+[SAY   ] The robot is standing and the ice patch sits right ahead, so I'll check a detour south of it before committing.
+[RESULT] imagined: walk to (1.0, -1.5) at 0.5 m/s: after 3.0 s at (0.7, -0.8), max P(fall within 1 s) 0.27
+[THINK ] The fall risk is 0.27, under the 0.5 veto line, so the walk can go ahead. The robot will have to turn on the spot first, since the bearing to the target is about -56°. I'll pick a moderate speed, around 0.4.  
+[SAY   ] The detour south stays under the veto threshold (max fall risk 0.27), so I'll take it at a slower pace.
+[CALL  ] #318 walk to (1.0, -1.5) at 0.4 m/s
+[EVENT ] halted: halted by the world-model lookahead: going on with "walk to (1.0, -1.5) at 0.4 m/s" predicts P(fall within 1 s) up to 0.75 (> 0.50) within 1 s. The robot stopped at (0.4, -1.0); find another way.
+[RESULT] halted: halted by the world-model lookahead: going on with "walk to (1.0, -1.5) at 0.4 m/s" predicts P(fall within 1 s) up to 0.75 (> 0.50) within 1 s. The robot stopped at (0.4, -1.0); find another way.
+[THINK ] The robot is turning and getting messy, with an ice patch close by but still outside its radius at about 2.2 away. I'm weighing whether to stop and re-plan, turning first to face the goal, before trying a walk to a point further south-east.  I'm checking a walk target further south-east, at (2.0,-2.2), and its distance from the ice center works out to about 2.45, which is clear of the patch.  
+[SAY   ] The robot halted at (0.42, -1.02), which is already clear of the ice. I'll check a more southern waypoint before moving.
+[RESULT] imagined: walk to (2.0, -2.2) at 0.4 m/s: after 3.0 s at (1.2, -1.7), max P(fall within 1 s) 0.16
+[CALL  ] #319 walk to (2.0, -2.2) at 0.4 m/s
+[EVENT ] disturbed: payload: +3.0 kg, COM (0, 0, 0) cm
+[RESULT] disturbed: payload: +3.0 kg, COM (0, 0, 0) cm
+[THINK ] A payload disturbance of about 3 kg just hit, but the robot is still running, so I'll hold off and watch how it responds before changing anything.  
+[SAY   ] A 3 kg payload was just added mid-walk. The robot is still moving, so I'll let the order run and watch for halts.
+[EVENT ] arrived: reached (2.0, -2.2), 0.30 m off, after 5.5 s
+[RESULT] arrived: reached (2.0, -2.2), 0.30 m off, after 5.5 s
+[THINK ] I'm at (1.74, -2.06) with a box at (6.5, -1.2) that would block the south route if its width runs along y. I'm considering a detour south of it, maybe passing around y ≈ -2.9 near x = 6, and I'm thinking about trying a waypoint at (6.0, -3.0) before heading to the goal at (14.9, 0.6).  I'm checking whether the box at (6.5, -1.2) spans y from -2.7 to 0.3, which would block the southern path, and weighing the northern box and a ramp near (8.6, 0.4) as other obstacles. Nothing looks clear yet, so I'm going to test a waypoint around (4.0, -3.0) or (5.0, -3.2) and see how the route opens up from there.  
+[SAY   ] The robot is now south of the ice at (1.74, -2.06). Next I'll check a leg eastward along the south side of the boxes.
+[RESULT] imagined: walk to (5.0, -3.2) at 0.5 m/s: after 3.0 s at (2.9, -2.5), max P(fall within 1 s) 0.01
+[CALL  ] #320 walk to (5.0, -3.2) at 0.5 m/s
+[EVENT ] disturbed: ball: thrown: 1.0 kg at 4.0 m/s, p 4.0 N·s
+[RESULT] disturbed: ball: thrown: 1.0 kg at 4.0 m/s, p 4.0 N·s
+[EVENT ] disturbed: ball: hit RR_foot at 3.0 m/s (3.0 N·s)
+[EVENT ] alarm: world-model surprise alarm (spike |z| 8 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[EVENT ] arrived: reached (5.0, -3.2), 0.30 m off, after 7.5 s
+[SAY   ] A ball was thrown at the robot, but it's still walking and the route is clear. I'll keep going.
+[RESULT] arrived: reached (5.0, -3.2), 0.30 m off, after 7.5 s
+[THINK ] I'm heading east-southeast toward the goal, routing through a waypoint at about (9.0, -3.0) and then on to (14.9, 0.6). The ramp and the box near x 6–9 seem to extend up toward y around 0, so keeping my path south at y -3.0 should clear them, and I'm thinking of a slightly lower point like (10, -3.2) before the final approach.  I'm settling on the waypoint at (10, -3.0) as the step before the goal.  
+[SAY   ] The robot reached (5.0, -3.2) with the guard active after a ball hit. Next leg is further east, passing south of the box and ramp.
+[CALL  ] #321 walk to (10.0, -3.0) at 0.5 m/s
+[EVENT ] disturbed: push: dv=(0.07, -1.00) m/s, |dv| 1.00
+[RESULT] disturbed: push: dv=(0.07, -1.00) m/s, |dv| 1.00
+[THINK ] The pit sits around x 12 to 14, so the goal at 14.9 clears its east edge by about 0.9 m. I'll approach from the south-east to keep that margin, and I'll wait for the push to finish before going on.  
+[SAY   ] The push was a 1 m/s sideways shove, but the robot recovered and is still walking. The pit at (13, 0.9) sits near the goal, so I'll keep the approach to the south-east.
+[EVENT ] disturbed: friction: global ground μ 0.60
+[EVENT ] arrived: reached (10.0, -3.0), 0.30 m off, after 12.9 s
+[RESULT] arrived: reached (10.0, -3.0), 0.30 m off, after 12.9 s
+[THINK ] I need to reach the goal at (14.9, 0.6), which sits just east of the pit. The rough patch around (11.4, 0.4) is passable since it's only up to 6cm high, and the pit covers x 12–14. A straight line from (9.7, -3) passes below the pit at x=12 and comes back up to about -0.1 by x=13.5, so I'm checking whether that route clears it.  I'm weighing a waypoint at (14.5, -1.0) to keep clear of the pit's edge at y 0.2, then heading to the goal. I'm also considering whether to go in two legs, with the first one ending near (14.5, -1.2), for extra margin.  
+[SAY   ] The robot is at (9.7, -3.0) with about 60 s left. The pit sits between the path and the goal, so I'll route via a waypoint to the south-east of it.
+[CALL  ] #322 walk to (14.5, -1.2) at 0.6 m/s
+[EVENT ] disturbed: drag: pulled the body for 0.8 s, 120 N
+[RESULT] disturbed: drag: pulled the body for 0.8 s, 120 N
+[EVENT ] alarm: world-model surprise alarm (spike |z| 43 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[EVENT ] arrived: reached (14.5, -1.2), 0.30 m off, after 11.2 s
+[RESULT] arrived: reached (14.5, -1.2), 0.30 m off, after 11.2 s
+[THINK ] The goal is about 1.87 m away at a bearing of 86.6° to the left, sitting at x 14.93. The pit's east edge is at x 14, so the goal lies roughly 0.9 m beyond it, and I'll walk straight toward it.  
+[SAY   ] The robot is at (14.2, -1.1), about 1.9 m from the goal and clear of the pit. Final leg straight to the goal.
+[CALL  ] #323 walk to (14.9, 0.6) at 0.4 m/s
+[EVENT ] goal_reached: round 56 reached: reached the goal in 45.8 s (score 100)
+[RESULT] goal_reached: round 56 reached: reached the goal in 45.8 s (score 100)
+[EVENT ] Run ended: round ended (15 model calls)

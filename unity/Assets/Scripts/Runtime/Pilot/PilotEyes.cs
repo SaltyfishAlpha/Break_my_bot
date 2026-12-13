@@ -28,15 +28,21 @@ namespace BMB
             camera = RgbCamera.Attach(controller.Body.transform, controller.Interface, Width, Height);
         }
 
+        /// <summary>The player's overlays in the scene (ghost robot, goal and path drawing), to be switched off for a shot.</summary>
+        public static void CollectOverlays(List<Renderer> into)
+        {
+            into.Clear();
+            foreach (var g in UnityEngine.Object.FindObjectsByType<GhostRobot>(FindObjectsSortMode.None))
+                into.AddRange(g.GetComponentsInChildren<Renderer>());
+            foreach (var v in UnityEngine.Object.FindObjectsByType<PilotView>(FindObjectsSortMode.None))
+                into.AddRange(v.GetComponentsInChildren<Renderer>());
+            foreach (var v in UnityEngine.Object.FindObjectsByType<GhostView>(FindObjectsSortMode.None))
+                into.AddRange(v.GetComponentsInChildren<Renderer>());
+        }
+
         public byte[] CaptureJpeg()
         {
-            overlays.Clear();
-            foreach (var g in UnityEngine.Object.FindObjectsByType<GhostRobot>(FindObjectsSortMode.None))
-                overlays.AddRange(g.GetComponentsInChildren<Renderer>());
-            foreach (var v in UnityEngine.Object.FindObjectsByType<PilotView>(FindObjectsSortMode.None))
-                overlays.AddRange(v.GetComponentsInChildren<Renderer>());
-            foreach (var v in UnityEngine.Object.FindObjectsByType<GhostView>(FindObjectsSortMode.None))
-                overlays.AddRange(v.GetComponentsInChildren<Renderer>());
+            CollectOverlays(overlays);
             return camera.CaptureJpeg(Quality, overlays);
         }
 

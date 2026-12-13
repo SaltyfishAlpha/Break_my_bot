@@ -8,8 +8,10 @@ Files: `runs.jsonl` (one record per run), `summary.md` (tables), `calibration/` 
 A goal 9-11 m ahead of the robot and three hazards on the way, generated from a seed (the same 8 layouts for both conditions), in the
 robot's start frame so it does not depend on the spawn. Everything is visible; nothing is hidden.
 - **Ice** (μ 0.05, radius 0.9-1.2 m) at about 34 % of the way, on the straight line.
-- **Box** wall (1.2 m deep, 2-3 m wide, 0.30-0.45 m high) at about 54 %: it cannot be climbed.
-- **Pit** (1.4 × 1.6 m, 40 cm deep) at about 78 %.
+- **Box** wall (1.2 m deep, 2-3 m wide) at about 54 %, requested at 0.30-0.45 m high.
+- **Pit** (1.4 × 1.6 m) at about 78 %, requested 40 cm deep.
+
+**Correction (2026-12-13).** This experiment ran in the game's training mode, whose limit on obstacle height and pit depth is **16 cm**, so the walls and the pit were actually 16 cm, not the heights requested above (`PlaceObstacle` clamps them; the heights printed in `layout_description` are the requested ones). A 16 cm wall can be climbed by the locomotion policy, so what stopped the blind walker was mostly the world model's veto and lookahead, not an unclimbable wall. The results below stand as measured; the description of the hazards is what changes. The ten-level ladder (`report/material/levels/`) uses hard mode from level 5 on, and a test checks that no value is clamped.
 
 Each is within a few tenths of a metre of the straight line, and the layout may be mirrored by the seed. There is always a way round
 (a dynamic-programming planner finds one with a 0.7 m margin for all 60 seeds tested).
@@ -68,6 +70,12 @@ Limits:
 - the camera conditions got no help in the prompt beyond what is written in `ClaudeApiAgent.CameraPrompt`; a better prompt may close part of the gap;
 - the model, effort and prompt were fixed before the run; nothing was tuned on these layouts, but the level was calibrated without a model
   and the quick check used layout 1.
+
+## The ten-level ladder with Haiku
+The same comparison on ten levels of rising difficulty, with terrain (stairs, a hill, rough ground) and the player's disturbances (pushes, balls,
+payload, a tug, slippery ground) added: `ladder_haiku/` (60 runs, 3 seeds per level, transcripts of every run included), the reference pilots in
+`ladder_check/`, and the level design, pictures and analysis in `report/material/levels/README.md`. MAP reached the goal 22/30 times, CAMERA 15/30; levels 1-5
+are about equal (13/15 each), levels 6-10 separate them (MAP 9/15, CAMERA 2/15).
 
 ## Next
 1. Save the transcripts (thoughts and pictures) of every run and read the failures: ice read as pit, a box not seen, the goal lost after a turn.

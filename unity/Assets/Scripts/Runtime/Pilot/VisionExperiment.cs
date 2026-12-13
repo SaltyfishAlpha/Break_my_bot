@@ -35,6 +35,16 @@ namespace BMB
             public List<Condition> Conditions = new List<Condition>();
             public int Layouts = 8;
             public int FirstSeed = 1;
+            /// <summary>
+            /// The ladder: levels 1-10 of <see cref="VisionLevels"/>, <see cref="SeedsPerLevel"/> seeds each (starting at
+            /// <see cref="FirstSeed"/>). Null = the Gauntlet of the first experiment, <see cref="Layouts"/> seeds.
+            /// </summary>
+            public int[] LevelNumbers;
+            public int SeedsPerLevel = 2;
+            /// <summary>Write the thoughts of every run to a text file in <c>transcripts/</c>.</summary>
+            public bool Transcripts = true;
+            /// <summary>Log every leg of the reference planner (to find out why it failed).</summary>
+            public bool LogLegs;
             public int Reps = 1;
             public float TimeLimit = 90f;
             public float TimeScale = 3f;
@@ -49,6 +59,8 @@ namespace BMB
         {
             public string condition, pilot, vision, model, effort, label;
             public int layout, rep, run;
+            /// <summary>1-10 on the ladder, 0 for the plain Gauntlet.</summary>
+            public int level;
             public string outcome;
             public bool success;
             public double score, sim_time_s, wall_s, start_distance, final_distance;
@@ -58,6 +70,8 @@ namespace BMB
             public double avg_model_turn_s, first_token_s;
             public Dictionary<string, int> tool_calls;
             public string error;
+            public bool hard_mode;
+            public int events_scripted, events_fired;
             public string layout_description;
             public string wall_time;
         }
@@ -82,6 +96,7 @@ namespace BMB
 
         ClaudePilot pilot;
         Options options;
+        bool savedHardMode;
         bool scriptedRunning;
         float savedTimeScale = 1f;
         bool savedBackground;
@@ -113,20 +128,29 @@ namespace BMB
             Records.Clear();
             savedTimeScale = Time.timeScale;
             savedBackground = Application.runInBackground;
+            savedHardMode = pilot.Manager != null && pilot.Manager.HardMode;
             Application.runInBackground = true;
             Directory.CreateDirectory(options.OutDir);
             var ch = pilot.Challenge;
             ch.WriteResults = false;
             ch.RunTimeScale = options.TimeScale;
-            var total = options.Layouts * options.Reps * options.Conditions.Count;
+            var plan = new List<(int level, int seed)>();
+            if (options.LevelNumbers != null)
+                foreach (var level in options.LevelNumbers)
+                    for (var s = 0; s < options.SeedsPerLevel; s++)
+                        plan.Add((level, options.FirstSeed + s));
+            else
+                for (var l = 0; l < options.Layouts; l++)
+                    plan.Add((0, options.FirstSeed + l));
+            var total = plan.Count * options.Reps * options.Conditions.Count;
             var n = 0;
             // conditions of a layout run back to back, so a drift in the world would hit them alike
             for (var rep = 0; rep < options.Reps; rep++)
-                for (var l = 0; l < options.Layouts; l++)
+                for (var l = 0; l < plan.Count; l++)
                     foreach (var cond in options.Conditions.OrderBy(c => (c.Name.GetHashCode() ^ (l * 31 + rep)) & 0xFF))
                     {
-                        Status = $"run {++n}/{total}: {cond.Name}, layout {options.FirstSeed + l}, rep {rep + 1}";
-                        yield return RunOne(cond, options.FirstSeed + l, rep, n);
+                        Status = $"run {++n}/{total}: {cond.Name}, {(plan[l].level > 0 ? "level " + plan[l].level + ", " : "")}layout {plan[l].seed}, rep {rep + 1}";
+                        yield return RunOne(cond, plan[l].level, plan[l].seed, rep, n);
                     }
             Finish("done");
         }
@@ -135,6 +159,8 @@ namespace BMB
         {
             Time.timeScale = savedTimeScale <= 0f ? 1f : savedTimeScale;
             Application.runInBackground = savedBackground;
+            if (pilot != null && pilot.Manager != null)
+                pilot.Manager.HardMode = savedHardMode;
             if (pilot != null && pilot.Challenge != null)
                 pilot.Challenge.RunTimeScale = 1f;
             Running = false;
@@ -144,16 +170,16 @@ namespace BMB
             Debug.Log($"[BMB] vision experiment {why}: {Records.Count} runs, summary at {SummaryPath}");
         }
 
-        IEnumerator RunOne(Condition cond, int layoutSeed, int rep, int runNumber)
+        IEnumerator RunOne(Condition cond, int level, int layoutSeed, int rep, int runNumber)
         {
             var c = pilot.Controller;
             var m = pilot.Manager;
             var ch = pilot.Challenge;
             var agent = ClaudeApiAgent.For(pilot);
-            var layout = VisionLayout.Make(layoutSeed);
+            var layout = level > 0 ? VisionLevels.Make(level, layoutSeed) : VisionLayout.Make(layoutSeed);
             var rec = new RunRecord
             {
-                condition = cond.Name, pilot = cond.Pilot, layout = layoutSeed, rep = rep, run = runNumber, label = options.Label,
+                condition = cond.Name, pilot = cond.Pilot, level = level, layout = layoutSeed, rep = rep, run = runNumber, label = options.Label,
                 vision = cond.IsLlm ? cond.Vision.ToString().ToLowerInvariant() : "-", layout_description = layout.Describe(),
                 wall_time = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
             };
@@ -177,11 +203,17 @@ namespace BMB
             c.ResetRobot();
             yield return new WaitForSecondsRealtime(0.8f);
             var pose = PilotPose.Of(c);
+            m.HardMode = layout.HardMode;
+            rec.hard_mode = layout.HardMode;
+            rec.events_scripted = layout.Events.Count;
             layout.Apply(m, c.Body.BasePosition, c.Body.BaseRotation * Vector3.forward);
             yield return new WaitForSecondsRealtime(0.3f);
             var goal = layout.GoalWorld(pose.Position, pose.Yaw);
             ch.Begin(goal, null, options.TimeLimit, turnBased: true);
             var wall0 = Time.realtimeSinceStartup;
+            firedEvents = 0;
+            if (layout.Events.Count > 0)
+                StartCoroutine(FireEvents(layout, pose, ch));
 
             if (cond.IsLlm)
             {
@@ -208,6 +240,7 @@ namespace BMB
 
             var r = ch.LastResult;
             rec.wall_s = Math.Round(Time.realtimeSinceStartup - wall0, 1);
+            rec.events_fired = firedEvents;
             rec.outcome = timedOut ? "wall_timeout" : ended ?? r?.outcome ?? "none";
             rec.success = r != null && r.success;
             rec.score = r?.score ?? 0;
@@ -232,6 +265,25 @@ namespace BMB
             }
             Records.Add(rec);
             File.AppendAllText(Path.Combine(options.OutDir, "runs.jsonl"), JsonConvert.SerializeObject(rec, Formatting.None) + "\n");
+            if (options.Transcripts && cond.IsLlm)
+                WriteTranscript(rec);
+        }
+
+        static string Safe(string s) => new string(s.Select(ch => char.IsLetterOrDigit(ch) ? ch : '_').ToArray());
+
+        /// <summary>The run's reasoning, orders and results as text, for reading the failures afterwards.</summary>
+        void WriteTranscript(RunRecord rec)
+        {
+            var dir = Path.Combine(options.OutDir, "transcripts");
+            Directory.CreateDirectory(dir);
+            var sb = new StringBuilder();
+            sb.AppendLine($"# run {rec.run}: {rec.condition} | {(rec.level > 0 ? $"level {rec.level} " : "")}layout {rec.layout} rep {rec.rep + 1}");
+            sb.AppendLine($"# {rec.layout_description}");
+            sb.AppendLine($"# outcome {rec.outcome}, success {rec.success}, score {rec.score:0}, falls {rec.falls}, orders {rec.orders}, vetoes {rec.vetoes}, halts {rec.halts}, alarms {rec.alarms}, calls {rec.model_calls}, sim {rec.sim_time_s:0} s, wall {rec.wall_s:0} s");
+            sb.AppendLine();
+            foreach (var e in PilotThoughts.Instance.Entries)
+                sb.AppendLine($"[{e.Kind.ToString().ToUpperInvariant(),-6}] {e.Text.Replace("\n", " ")}");
+            File.WriteAllText(Path.Combine(dir, $"{rec.run:000}_{Safe(rec.condition)}_{(rec.level > 0 ? "L" + rec.level + "_" : "")}s{rec.layout}_r{rec.rep + 1}.txt"), sb.ToString());
         }
 
         // --- the reference pilots (no model) ---------------------------------------------------------------------
@@ -242,13 +294,13 @@ namespace BMB
             var ch = pilot.Challenge;
             IEnumerator Leg(Vector2 target, Action<PilotActionResult> done)
             {
-                var issued = tb.WalkTo(target.x, target.y, 0.6f, kind);
+                var issued = tb.WalkTo(target.x, target.y, 0.7f, kind);
                 if (!issued.accepted)
                 {
                     done(issued);
                     yield break;
                 }
-                var w = tb.BeginWait(30f);
+                var w = tb.BeginWait(12f);
                 var wall = Time.realtimeSinceStartup;
                 while (!tb.Settled(w) && Time.realtimeSinceStartup - wall < 90f)
                     yield return null;
@@ -275,20 +327,110 @@ namespace BMB
                     var route = layout.PlanRoute();
                     if (route == null)
                         break;
-                    foreach (var local in VisionLayout.Waypoints(route))
+                    // a disturbance or an alarm interrupts a leg: ask again (3 times); a fall resets the robot to the start: walk the route again
+                    for (var restart = 0; restart < 3 && ch.Running; restart++)
                     {
-                        if (!ch.Running)
-                            break;
-                        var target = startPose.Position + VisionLayout.Rotate(local, startPose.Yaw);
-                        PilotActionResult res = null;
-                        yield return Leg(target, r => res = r);
-                        if (res == null || (res.outcome != "arrived" && res.outcome != "done"))
+                        var fell = false;
+                        foreach (var local in VisionLayout.Waypoints(route, 6))
+                        {
+                            if (!ch.Running || fell)
+                                break;
+                            var target = startPose.Position + VisionLayout.Rotate(local, startPose.Yaw);
+                            for (var attempt = 0; attempt < 3 && ch.Running; attempt++)
+                            {
+                                PilotActionResult res = null;
+                                yield return Leg(target, r => res = r);
+                                var outcome = res?.outcome ?? "none";
+                                if (options.LogLegs)
+                                    Debug.Log($"[BMB] planner leg to ({local.x:0.0}, {local.y:0.0}) attempt {attempt}: {outcome} - {res?.detail} (t {ch.Elapsed:0.0} s)");
+                                if (outcome == "arrived" || outcome == "done")
+                                    break;
+                                if (outcome == "fell" || outcome == "reset")
+                                {
+                                    fell = true;
+                                    break;
+                                }
+                                if (outcome != "disturbed" && outcome != "alarm" && outcome != "max_wait" && outcome != "halted")
+                                    break;
+                            }
+                        }
+                        if (!fell)
                             break;
                     }
                     break;
                 }
             }
             scriptedRunning = false;
+        }
+
+        // --- the player's scripted disturbances ----------------------------------------------------------------------
+
+        int firedEvents;
+
+        IEnumerator FireEvents(VisionLayout layout, PilotPose start, PilotChallenge ch)
+        {
+            var fired = new bool[layout.Events.Count];
+            var dir = layout.Goal.normalized;
+            while (ch.Running)
+            {
+                var pose = PilotPose.Of(pilot.Controller);
+                var progress = Vector2.Dot(VisionLayout.Rotate(pose.Position - start.Position, -start.Yaw), dir);
+                for (var i = 0; i < fired.Length; i++)
+                {
+                    var e = layout.Events[i];
+                    if (fired[i] || !(e.ByTime ? ch.Elapsed >= e.At : progress >= e.At))
+                        continue;
+                    fired[i] = true;
+                    firedEvents++;
+                    Fire(e, start);
+                }
+                yield return null;
+            }
+        }
+
+        void Fire(VisionLayout.ScriptEvent e, PilotPose start)
+        {
+            var m = pilot.Manager;
+            var c = pilot.Controller;
+            switch (e.Kind)
+            {
+                case VisionLayout.EventKind.Push:
+                    m.Push(VisionLayout.Rotate(e.Vec, start.Yaw));
+                    break;
+                case VisionLayout.EventKind.Payload:
+                    m.SetPayload(e.Value, Vector3.zero);
+                    break;
+                case VisionLayout.EventKind.Friction:
+                    m.SetGlobalFriction(e.Value);
+                    break;
+                case VisionLayout.EventKind.Ball:
+                {
+                    // from the side, 3.5 m away and 0.6 m up, aimed a little ahead of where the robot is going
+                    var side = VisionLayout.Rotate(new Vector2(0f, Mathf.Sign(e.Vec.y) * 3.5f), start.Yaw);
+                    var origin = c.Body.BasePosition + IsaacFrame.PolarFromIsaac(new Vector3(side.x, side.y, 0f)) + Vector3.up * 0.3f;
+                    var target = c.Body.BasePosition + c.Body.BaseComLinearVelocity * 0.7f;
+                    m.ThrowBall(origin, DisturbanceManager.AimVelocity(origin, target, e.Vec.x), e.Value);
+                    break;
+                }
+                case VisionLayout.EventKind.Tug:
+                    StartCoroutine(Tug(VisionLayout.Rotate(e.Vec, start.Yaw), e.Seconds));
+                    break;
+            }
+        }
+
+        IEnumerator Tug(Vector2 forceIsaac, float seconds)
+        {
+            var m = pilot.Manager;
+            var c = pilot.Controller;
+            var force = IsaacFrame.PolarFromIsaac(new Vector3(forceIsaac.x, forceIsaac.y, 0f));
+            m.Record("drag", $"pulled the body for {seconds:0.0} s, {forceIsaac.magnitude:0} N", forceIsaac.magnitude > m.Range(Quantity.DragForce).y);
+            var t = 0f;
+            while (t < seconds)
+            {
+                m.ApplyDragForce(c.Body.Root, c.Body.BasePosition, force, out _);
+                t += Time.fixedDeltaTime;
+                yield return new WaitForFixedUpdate();
+            }
         }
 
         // --- the summary -------------------------------------------------------------------------------------------
@@ -342,6 +484,19 @@ namespace BMB
                     var rs = records.Where(r => r.layout == l && r.condition == nm).ToList();
                     return rs.Count == 0 ? "-" : $"{rs.Count(r => r.success)}/{rs.Count}";
                 })) + " |");
+            if (records.Any(r => r.level > 0))
+            {
+                sb.AppendLine().AppendLine("Per level (successes / runs; mean score):").AppendLine();
+                var names2 = records.Select(r => r.condition).Distinct().ToList();
+                sb.AppendLine("| level | " + string.Join(" | ", names2) + " |");
+                sb.AppendLine("|---|" + string.Join("|", names2.Select(_ => "---:")) + "|");
+                foreach (var lv in records.Where(r => r.level > 0).Select(r => r.level).Distinct().OrderBy(x => x))
+                    sb.AppendLine($"| {VisionLevels.Title(lv)} | " + string.Join(" | ", names2.Select(nm =>
+                    {
+                        var rs = records.Where(r => r.level == lv && r.condition == nm).ToList();
+                        return rs.Count == 0 ? "-" : $"{rs.Count(r => r.success)}/{rs.Count}; {rs.Average(r => r.score):0}";
+                    })) + " |");
+            }
             sb.AppendLine().AppendLine("Outcomes:").AppendLine();
             foreach (var g in records.GroupBy(r => r.condition))
                 sb.AppendLine($"- {g.Key}: " + string.Join(", ", g.GroupBy(r => r.outcome).OrderByDescending(x => x.Count()).Select(x => $"{x.Key} {x.Count()}")));

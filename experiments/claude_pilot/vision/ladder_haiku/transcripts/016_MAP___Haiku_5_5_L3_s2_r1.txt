@@ -1,0 +1,16 @@
+# run 16: MAP · Haiku 5.5 | level 3 layout 2 rep 1
+# level 3 (The hill), seed 2: goal (12.0, 0.3); hill 18°, rise 40 cm, 3.4 m wide at (4.1, 0.2); rough 3.0×3.4 m, 5 cm at (9.0, 0.5); push (0.0, 0.5) m/s at 5.0 m
+# outcome reached, success True, score 100, falls 0, orders 2, vetoes 0, halts 0, alarms 4, calls 4, sim 28 s, wall 11 s
+
+[EVENT ] Claude (claude-haiku-5-5, effort low) takes the controls
+[RESULT] observation
+[THINK ] A ramp ahead rises 40cm at about 18 degrees, and there's rough terrain near 8.9. I'm weighing a straight path along roughly y=0.5 toward the goal at y=1.1, so I'll walk directly to the goal and rely on the system to halt if a hazard appears, using a max wait of 60.  
+[CALL  ] #36 walk to (12.0, 1.1) at 0.5 m/s
+[EVENT ] disturbed: push: dv=(-0.03, 0.50) m/s, |dv| 0.50
+[RESULT] disturbed: push: dv=(-0.03, 0.50) m/s, |dv| 0.50
+[EVENT ] alarm: world-model surprise alarm (spike |z| 207 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[SAY   ] Pushed sideways by the player while on the ramp. The order is still running, so I'll let it continue toward the goal.
+[CALL  ] #37 walk to (12.0, 1.1) at 0.5 m/s
+[EVENT ] goal_reached: round 16 reached: reached the goal in 27.8 s (score 100)
+[RESULT] goal_reached: round 16 reached: reached the goal in 27.8 s (score 100)
+[EVENT ] Run ended: round ended (4 model calls)

@@ -85,7 +85,7 @@ namespace BMB
     {
         public static PilotThoughts Instance { get; } = new PilotThoughts();
 
-        public const int MaxEntries = 80;
+        public const int MaxEntries = 600;
 
         readonly List<ThoughtEntry> entries = new List<ThoughtEntry>();
         int nextId = 1;

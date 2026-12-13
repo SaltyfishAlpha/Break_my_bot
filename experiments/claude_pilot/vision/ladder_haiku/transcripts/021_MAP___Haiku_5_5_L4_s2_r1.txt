@@ -1,0 +1,21 @@
+# run 21: MAP · Haiku 5.5 | level 4 layout 2 rep 1
+# level 4 (Thin ice), seed 2: goal (12.4, 0.2); ice μ 0.05 r 1.2 at (3.7, -0.3); rough 3.0×3.4 m, 6 cm at (7.6, -0.2); ball 0.4 kg at 2.5 m/s from the right t = 9 s
+# outcome reached, success True, score 100, falls 0, orders 2, vetoes 0, halts 0, alarms 0, calls 5, sim 23 s, wall 13 s
+
+[EVENT ] Claude (claude-haiku-5-5, effort low) takes the controls
+[RESULT] observation
+[THINK ] There's ice roughly centered at (3.64, -0.06) with a radius of 1.39, sitting right on the direct path, so I need to route around it. The goal is at (12.35, 0.97). I'll keep the ice's y-span of -1.45 to 1.33 in mind while I try a detour through (2.0, 2.0) and (5.0, 2.2), keeping 0.6 m clearance.  I'm settling on a waypoint at (3.6, 2.3), which keeps 0.6 m clearance above the ice's upper edge. From there I'd head toward the goal, crossing the rough patch at 6 cm, which I'm treating as acceptable. First, I'll check the leg from (2.0, 2.3) to (3.6, 2.4).  
+[SAY   ] The ice patch sits directly on the straight line to the goal (centre 3.6 m, radius 1.4 m). I'll route north of it with about 0.6 m clearance.
+[CALL  ] #48 walk to (3.6, 2.5) at 0.6 m/s
+[EVENT ] arrived: reached (3.6, 2.5), 0.30 m off, after 8.7 s
+[RESULT] arrived: reached (3.6, 2.5), 0.30 m off, after 8.7 s
+[RESULT] observation
+[THINK ] I'm heading to the goal now, checking a straight path from (3.6, 2.5) to (12.35, 0.97). Where it crosses the ice edge near x≈5.1, the clearance from the ice center still looks fine, so the route works.  
+[SAY   ] I'm clear of the ice on the north side. Heading to the goal now.
+[CALL  ] #49 walk to (12.4, 1.0) at 0.7 m/s
+[EVENT ] disturbed: ball: thrown: 0.4 kg at 2.5 m/s, p 1.0 N·s
+[RESULT] disturbed: ball: thrown: 0.4 kg at 2.5 m/s, p 1.0 N·s
+[SAY   ] A ball was thrown at the robot and knocked its yaw around. I'm checking the state before continuing.
+[RESULT] max_wait: order #49 still running after 10.0 s
+[EVENT ] goal_reached: round 21 reached: reached the goal in 22.7 s (score 100)
+[EVENT ] Run ended: round ended (5 model calls)
