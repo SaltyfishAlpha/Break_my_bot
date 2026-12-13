@@ -12,8 +12,14 @@ Per test split:
   0.75-1.2 m of the memory channel; colour: binary), AUROC of TinySeg's P;
 - slowdown agreement: the deployed terrain-risk model and rule (yaml terrain_risk.slowdown, v1 ice_excess / v2 total)
   on every walking frame with the ice channel from TinySeg / colour / none, against the privileged channel;
-- paired bootstraps over walking episodes: TinySeg - colour (memory F1 at 0.75-1.2 m; slowdown agreement).
--> <out>/results.json, <out>/summary.md
+- paired bootstraps over walking episodes: TinySeg - colour (memory F1 at 0.75-1.2 m; slowdown agreement);
+- with --baseline_run (round 2: round 1's run at the yaml threshold), the round-2 decision rule of
+  experiments/w9_rgb_ice/README.md: false-slowdown rate (slowing where privileged does not) and privileged slowdowns
+  kept, this run - baseline, paired over walking episodes;
+- reported only: the second-observation memory ablation (CountMemory), pixels by family / frame kind, by the frame's
+  ice_contrast and by light (dim tail: elevation <= 20 deg or intensity <= 0.5), slowdowns by light.
+--select_only: just the val threshold and the val memory F1 at 0.75-1.2 m (choosing between candidates on val alone).
+-> <out>/results.json, <out>/summary.md (or <out>/select_<run>.json)
 """
 
 from __future__ import annotations
@@ -116,16 +122,42 @@ def f1(pred: np.ndarray, y: np.ndarray) -> float:
     return float(2 * tp / max(1, 2 * tp + fp + fn))
 
 
-def walk_bev(split: RgbSplit, prob_ice: dict[str, list], cam, lay, mem_cfg: dict) -> dict:
+class CountMemory:
+    """Offline ablation (round 2, not deployed): per memory cell, the number of frames in which it was observed with
+    P > thr. With it a cell counts as ice only if the closest-view memory says so and it was seen above thr in >= 2
+    frames (models/rgb_ice/project.py, the deployed rule, is unchanged)."""
+
+    def __init__(self, res: float, thr: float):
+        self.res, self.thr, self.n = res, thr, {}
+
+    def _keys(self, pts):
+        return np.round(np.asarray(pts)[..., :2] / self.res).astype(np.int64)
+
+    def update(self, pts: np.ndarray, p: np.ndarray, seen: np.ndarray):
+        k = self._keys(pts).reshape(-1, 2)
+        hit = (np.asarray(seen) & (np.nan_to_num(p, nan=0.0) > self.thr)).reshape(-1)
+        for key in {(int(a), int(b)) for a, b in k[hit]}:
+            self.n[key] = self.n.get(key, 0) + 1
+
+    def read(self, pts: np.ndarray) -> np.ndarray:
+        k = self._keys(pts)
+        return np.array([self.n.get((int(a), int(b)), 0) for a, b in k.reshape(-1, 2)]).reshape(k.shape[:-1])
+
+
+def walk_bev(split: RgbSplit, prob_ice: dict[str, list], cam, lay, mem_cfg: dict, count_thr: dict | None = None) -> dict:
     """Per method: per walking frame, the current observation P and the memory P at every window point.
     prob_ice[method][n]: probability map (any resolution covering the image) of walking frame n.
-    -> {"gt": [F, ny, nx] bool, "episode": [F], "frame": [F], method: {"now": [F, ny, nx] (nan unseen), "mem": ...}}"""
+    count_thr {method: thr}: also count, per window point, the frames its cell was seen above thr (CountMemory).
+    -> {"gt": [F, ny, nx] bool, "episode": [F], "frame": [F], method: {"now": [F, ny, nx] (nan unseen), "mem": ...,
+        ["count": ...]}}"""
     eps = split.walk_episodes()
+    count_thr = count_thr or {}
     out = {"gt": [], "episode": [], "frame": [], "height": [], "cmd": [], "policy": []}
-    out.update({m: {"now": [], "mem": []} for m in prob_ice})
+    out.update({m: {"now": [], "mem": [], **({"count": []} if m in count_thr else {})} for m in prob_ice})
     pol_ids = {p: i for i, p in enumerate(load_interface()["world_model"]["policies"])}
     for e, frames in enumerate(eps):
         mems = {m: IceMemory(mem_cfg["res"], mem_cfg["max_age_s"]) for m in prob_ice}
+        counts = {m: CountMemory(mem_cfg["res"], t) for m, t in count_thr.items()}
         for n in frames:
             fr = split.frames[n]
             bp, _ = pose(fr["base"])
@@ -139,6 +171,9 @@ def walk_bev(split: RgbSplit, prob_ice: dict[str, list], cam, lay, mem_cfg: dict
                 mems[m].update(pts, p, rng, seen, float(fr["t_s"]))
                 out[m]["now"].append(p)
                 out[m]["mem"].append(mems[m].read(pts))
+                if m in counts:
+                    counts[m].update(pts, p, seen)
+                    out[m]["count"].append(counts[m].read(pts))
             out["gt"].append(np.asarray(fr["window"]["ice"]) == 1)
             out["episode"].append(e)
             out["frame"].append(n)
@@ -209,6 +244,39 @@ def slowdown(risk_model, heights: np.ndarray, ice: np.ndarray, cmd: np.ndarray, 
     return np.asarray(out)
 
 
+@torch.no_grad()
+def pixel_counts(model, rgb: np.ndarray, lab: np.ndarray, dev: str, batch: int = 64) -> np.ndarray:
+    """Per frame ice (tp, fp, fn) [N, 3] at full resolution, argmax as seg_metrics."""
+    import torch.nn.functional as F
+
+    from .train import to_tensor
+
+    model.eval()
+    out = []
+    for s in range(0, len(rgb), batch):
+        idx = np.arange(s, min(s + batch, len(rgb)))
+        logits = model(to_tensor(rgb, idx, dev))
+        pr = F.interpolate(logits, size=lab.shape[1:], mode="bilinear", align_corners=False).argmax(1).cpu().numpy() == 1
+        y = np.asarray(lab[idx]) == 1
+        out.append(np.stack([(pr & y).sum((1, 2)), (pr & ~y).sum((1, 2)), (~pr & y).sum((1, 2))], 1))
+    return np.concatenate(out)
+
+
+def pooled(c: np.ndarray) -> dict:
+    """Pooled ice IoU / precision / recall from per-frame (tp, fp, fn) rows."""
+    tp, fp, fn = (int(v) for v in np.asarray(c).reshape(-1, 3).sum(0))
+    return {"ice_iou": tp / max(1, tp + fp + fn), "ice_precision": tp / max(1, tp + fp), "ice_recall": tp / max(1, tp + fn),
+            "frames": int(np.asarray(c).reshape(-1, 3).shape[0])}
+
+
+CONTRAST_BINS = {"no ice": (-np.inf, 0), "<5": (0, 5), "5-12": (5, 12), "12-25": (12, 25), ">=25": (25, np.inf)}
+
+
+def is_dim(light: dict | None) -> bool:
+    """Handoff 14.8's dim tail: sun elevation <= 20 deg or intensity <= 0.5."""
+    return bool(light) and (light["elevation_deg"] <= 20 or light["intensity"] <= 0.5)
+
+
 def boot_episodes(ep: np.ndarray, stat, n: int = 2000, seed: int = 0) -> list[float]:
     """95 % CI of stat(sel) over episode resamples; stat takes a boolean/int index array of frames."""
     rng = np.random.default_rng(seed)
@@ -226,60 +294,101 @@ def boot_episodes(ep: np.ndarray, stat, n: int = 2000, seed: int = 0) -> list[fl
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--run", required=True)
-    p.add_argument("--train", nargs="+", required=True, help="splits the colour threshold is fitted on")
+    p.add_argument("--train", nargs="+", default=None, help="splits the colour threshold is fitted on")
     p.add_argument("--val", nargs="+", required=True, help="splits the TinySeg threshold is chosen on")
-    p.add_argument("--test", nargs="+", required=True)
+    p.add_argument("--test", nargs="+", default=[])
     p.add_argument("--risk_run", default=RISK_RUN)
     p.add_argument("--threshold", type=float, default=None, help="override the val-selected threshold")
+    p.add_argument("--baseline_run", default=None, help="the deployed model, for the paired comparison (round 2: round 1)")
+    p.add_argument("--baseline_threshold", type=float, default=None, help="its threshold (default: yaml rgb_ice.threshold)")
+    p.add_argument("--select_only", action="store_true",
+                   help="only the val threshold and the val memory F1 at 0.75-1.2 m (candidate selection) -> <out>/select_<run>.json")
     p.add_argument("--out", required=True)
     p.add_argument("--device", default="cpu")
     args = p.parse_args()
+    if not args.select_only and not (args.train and args.test):
+        p.error("--train and --test are required unless --select_only")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     itf = load_interface()
     cam, lay, mem_cfg = load_camera(itf), load_risk_layout(itf), itf["rgb_ice"]["memory"]
     model, ck = load_model(Path(args.run) / "model.pt", args.device)
-    risk_model, _ = load_risk_model(Path(args.risk_run) / "model.pt", "cpu")
+    models = {"tinyseg": model}
+    bthr = None
+    if args.baseline_run:
+        models["round1"], _ = load_model(Path(args.baseline_run) / "model.pt", args.device)
+        bthr = args.baseline_threshold if args.baseline_threshold is not None else float(itf["rgb_ice"]["threshold"])
+
+    def model_maps(split: RgbSplit, rgb: np.ndarray, names, chunk: int = 2048) -> dict[str, dict]:
+        """P(ice) maps of the walking frames only (the BEV metrics need no others)."""
+        walk = [n for e in split.walk_episodes() for n in e]
+        res = {m: {} for m in names}
+        for s in range(0, len(walk), chunk):
+            w = walk[s:s + chunk]
+            x = np.asarray(rgb[np.asarray(w)])
+            for m in names:
+                res[m].update(zip(w, predict(models[m], x, args.device)[:, 1].copy()))
+        return res
+
+    # threshold on val
+    thr, val_f1 = args.threshold, None
+    if thr is None or args.select_only:
+        vs = RgbSplit(args.val[0])
+        vrgb, _ = vs.images()
+        vbev = walk_bev(vs, model_maps(vs, vrgb, ["tinyseg"]), cam, lay, mem_cfg)
+        if thr is None:
+            thr = select_threshold(vbev, "tinyseg", lay) if len(vbev["gt"]) else 0.5
+        val_f1 = bev_metrics(vbev, "tinyseg", thr, lay)[KEY_BAND]["f1_memory"] if len(vbev["gt"]) else float("nan")
+    print(f"[rgb_eval] TinySeg threshold {thr:.4f}, val memory F1 at {KEY_BAND} m {val_f1}", flush=True)
+    if args.select_only:
+        sel = {"run": str(args.run), "checkpoint_iter": ck.get("iter"), "augment": ck.get("args", {}).get("augment", "A"),
+               "val": args.val, "threshold": thr, "val_memory_f1_key_band": val_f1, "val_ice_iou": ck.get("val", {}).get("ice_iou")}
+        (out / f"select_{Path(args.run).name}.json").write_text(json.dumps(sel, indent=1, default=float))
+        print(f"[rgb_eval] wrote {out / f'select_{Path(args.run).name}.json'}")
+        return
 
     from .train import load_arrays
 
+    risk_model, _ = load_risk_model(Path(args.risk_run) / "model.pt", "cpu")
     trgb, tlab, _ = load_arrays(args.train)
     colour = ColourThreshold.fit(trgb, tlab)
+    del trgb, tlab
     print(f"[rgb_eval] colour threshold {colour.p} (train ice IoU {colour.train_iou:.3f})", flush=True)
 
-    def maps_for(split: RgbSplit, rgb: np.ndarray) -> dict[str, dict]:
-        """Probability maps of the walking frames only (the BEV metrics need no others)."""
-        walk = [n for e in split.walk_episodes() for n in e]
-        if not walk:
-            return {"tinyseg": {}, "colour": {}}
-        probs = predict(model, np.asarray(rgb[np.asarray(walk)]), args.device)[:, 1]
-        return {"tinyseg": dict(zip(walk, probs)), "colour": {n: colour(np.asarray(rgb[n])) for n in walk}}
-
-    # threshold on val
-    thr = args.threshold
-    if thr is None:
-        vs = RgbSplit(args.val[0])
-        vrgb, _ = vs.images()
-        vbev = walk_bev(vs, {"tinyseg": maps_for(vs, vrgb)["tinyseg"]}, cam, lay, mem_cfg)
-        thr = select_threshold(vbev, "tinyseg", lay) if len(vbev["gt"]) else 0.5
-    print(f"[rgb_eval] TinySeg threshold {thr:.4f}", flush=True)
-
-    results = {"run": str(args.run), "checkpoint_iter": ck.get("iter"), "threshold": thr, "colour": colour.p,
-               "colour_train_iou": colour.train_iou, "bands_m": BANDS, "splits": {}}
+    results = {"run": str(args.run), "checkpoint_iter": ck.get("iter"), "augment": ck.get("args", {}).get("augment", "A"),
+               "threshold": thr, "val_memory_f1_key_band": val_f1, "baseline_run": args.baseline_run, "baseline_threshold": bthr,
+               "colour": colour.p, "colour_train_iou": colour.train_iou, "bands_m": BANDS, "splits": {}}
     for d in args.test:
         s = RgbSplit(d)
         rgb, lab = s.images()
-        r = {"frames": len(s), "pixels": {"tinyseg": seg_metrics(model, rgb, lab, args.device)}}
-        cm = maps_for(s, rgb)
-        tp = fp = fn = 0
+        r = {"frames": len(s), "pixels": {m: seg_metrics(mdl, rgb, lab, args.device) for m, mdl in models.items()}}
+        pc = {m: pixel_counts(mdl, rgb, lab, args.device) for m, mdl in models.items()}
+        cc = np.zeros((len(s), 3), np.int64)
         for n in range(len(s)):  # pooled over all pixels, as TinySeg's
             pr, y = colour(np.asarray(rgb[n])) > 0.5, np.asarray(lab[n]) == 1
-            tp, fp, fn = tp + int((pr & y).sum()), fp + int((pr & ~y).sum()), fn + int((~pr & y).sum())
-        r["pixels"]["colour"] = {"ice_iou": tp / max(1, tp + fp + fn), "ice_precision": tp / max(1, tp + fp),
-                                 "ice_recall": tp / max(1, tp + fn)}
-        bev = walk_bev(s, cm, cam, lay, mem_cfg)
+            cc[n] = (pr & y).sum(), (pr & ~y).sum(), (~pr & y).sum()
+        pc["colour"] = cc
+        r["pixels"]["colour"] = pooled(cc)
+        fam = np.array([fr.get("appearance", "?") for fr in s.frames])
+        kind = np.array([fr["kind"] for fr in s.frames])
+        contrast = np.array([fr.get("ice_contrast", np.nan) for fr in s.frames], float)
+        dim = np.array([is_dim(fr.get("light")) for fr in s.frames])
+        r["pixels_by_family"] = {f"{f} / {k}": {m: pooled(c[(fam == f) & (kind == k)]) for m, c in pc.items()}
+                                 for f in np.unique(fam) for k in np.unique(kind) if ((fam == f) & (kind == k)).any()}
+        if np.isfinite(contrast).any():
+            r["pixels_by_contrast"] = {b: {m: pooled(c[(contrast >= lo) & (contrast < hi)]) for m, c in pc.items()}
+                                       for b, (lo, hi) in CONTRAST_BINS.items() if ((contrast >= lo) & (contrast < hi)).any()}
+        if any("light" in fr for fr in s.frames):
+            r["pixels_by_light"] = {b: {m: pooled(c[sel]) for m, c in pc.items()} for b, sel in (("dim", dim), ("normal", ~dim)) if sel.any()}
+
+        cm = model_maps(s, rgb, list(models))
+        walk = [n for e in s.walk_episodes() for n in e]
+        cm["colour"] = {n: colour(np.asarray(rgb[n])).astype(np.uint8) for n in walk}
+        bev = walk_bev(s, cm, cam, lay, mem_cfg, count_thr={"tinyseg": thr})
         if len(bev["gt"]):
             r["bev"] = {"tinyseg": bev_metrics(bev, "tinyseg", thr, lay), "colour": bev_metrics(bev, "colour", 0.5, lay)}
+            if bthr is not None:
+                r["bev"]["round1"] = bev_metrics(bev, "round1", bthr, lay)
             band = np.broadcast_to(band_masks(lay)[KEY_BAND][None], bev["gt"].shape)
             ep = bev["episode"]
 
@@ -293,50 +402,111 @@ def main():
             allf = np.arange(len(ep))
             r["paired_memory_f1_key_band"] = {"diff": diff(allf), "ci95": boot_episodes(ep, diff), "episodes": int(len(np.unique(ep)))}
             # slowdown decisions
-            ice_ch = {"privileged": bev["gt"].astype(np.float32),
-                      "tinyseg": (np.nan_to_num(bev["tinyseg"]["mem"], nan=0.0) > thr).astype(np.float32),
-                      "colour": (np.nan_to_num(bev["colour"]["mem"], nan=0.0) > 0.5).astype(np.float32),
-                      "none": np.zeros_like(bev["gt"], np.float32)}
-            dec = {k: slowdown(risk_model, bev["height"], v, bev["cmd"], bev["policy"], lay) for k, v in ice_ch.items()}
-            agree = {k: float((dec[k] == dec["privileged"]).mean()) for k in ("tinyseg", "colour", "none")}
-            r["slowdown"] = {"rate": {k: float(v.mean()) for k, v in dec.items()}, "agreement_with_privileged": agree,
-                             "privileged_slow_recall": {k: float((dec[k] & dec["privileged"]).sum() / max(1, dec["privileged"].sum()))
-                                                        for k in ("tinyseg", "colour", "none")}}
-            ad = lambda idx: float((dec["tinyseg"][idx] == dec["privileged"][idx]).mean() - (dec["colour"][idx] == dec["privileged"][idx]).mean())  # noqa: E731
+            mem_ice = lambda m, t: np.nan_to_num(bev[m]["mem"], nan=0.0) > t  # noqa: E731
+            ice_ch = {"privileged": bev["gt"], "tinyseg": mem_ice("tinyseg", thr), "colour": mem_ice("colour", 0.5),
+                      "none": np.zeros_like(bev["gt"]), "tinyseg_2obs": mem_ice("tinyseg", thr) & (bev["tinyseg"]["count"] >= 2)}
+            if bthr is not None:
+                ice_ch["round1"] = mem_ice("round1", bthr)
+            r["two_obs_memory_f1_key_band"] = f1(ice_ch["tinyseg_2obs"][band], bev["gt"][band])
+            dec = {k: slowdown(risk_model, bev["height"], v.astype(np.float32), bev["cmd"], bev["policy"], lay) for k, v in ice_ch.items()}
+            priv = dec["privileged"]
+            others = [k for k in dec if k != "privileged"]
+
+            def false_rate(m):
+                return lambda idx: float((dec[m][idx] & ~priv[idx]).mean())
+
+            def kept(m):
+                return lambda idx: float((dec[m][idx] & priv[idx]).sum() / priv[idx].sum()) if priv[idx].any() else float("nan")
+
+            r["slowdown"] = {"rate": {k: float(v.mean()) for k, v in dec.items()},
+                             "agreement_with_privileged": {k: float((dec[k] == priv).mean()) for k in others},
+                             "privileged_slow_recall": {k: kept(k)(allf) for k in others},
+                             "false_slowdown_rate": {k: false_rate(k)(allf) for k in others}}
+            ad = lambda idx: float((dec["tinyseg"][idx] == priv[idx]).mean() - (dec["colour"][idx] == priv[idx]).mean())  # noqa: E731
             r["paired_slowdown_agreement"] = {"diff": ad(allf), "ci95": boot_episodes(ep, ad)}
+            wdim = dim[bev["frame"]]
+            r["slowdown_by_light"] = {b: {"frames": int(sel.sum()), "privileged_rate": float(priv[sel].mean()),
+                                          **{k: {"false_slowdown_rate": false_rate(k)(np.nonzero(sel)[0]),
+                                                 "privileged_slow_recall": kept(k)(np.nonzero(sel)[0])} for k in others}}
+                                      for b, sel in (("dim", wdim), ("normal", ~wdim)) if sel.any()}
+            if bthr is not None:
+                fd = lambda idx: false_rate("tinyseg")(idx) - false_rate("round1")(idx)  # noqa: E731
+                kd = lambda idx: kept("tinyseg")(idx) - kept("round1")(idx)  # noqa: E731
+                cf, ckp, cr = boot_episodes(ep, fd), boot_episodes(ep, kd), r["paired_memory_f1_key_band"]["ci95"]
+                vb = {"false_slowdown": {"this": false_rate("tinyseg")(allf), "baseline": false_rate("round1")(allf),
+                                         "diff": fd(allf), "ci95": cf, "pass": bool(cf[1] < 0)},
+                      "privileged_slowdowns_kept": {"this": kept("tinyseg")(allf), "baseline": kept("round1")(allf),
+                                                    "diff": kd(allf), "ci95": ckp, "pass": bool(ckp[0] > -0.03)},
+                      "memory_f1_vs_colour": {"diff": r["paired_memory_f1_key_band"]["diff"], "ci95": cr, "pass": bool(cr[0] > 0)}}
+                vb["all_pass"] = all(v["pass"] for v in vb.values())
+                r["vs_baseline"] = vb
         results["splits"][Path(d).name] = r
-        print(f"[rgb_eval] {Path(d).name}: {json.dumps({k: r[k] for k in r if k in ('pixels', 'paired_memory_f1_key_band')}, default=float)}", flush=True)
-    (out / "results.json").write_text(json.dumps(results, indent=1, default=float))
+        print(f"[rgb_eval] {Path(d).name}: {json.dumps({k: r[k] for k in r if k in ('pixels', 'paired_memory_f1_key_band', 'vs_baseline')}, default=float)}", flush=True)
+        (out / "results.json").write_text(json.dumps(results, indent=1, default=float))
     write_summary(out / "summary.md", results)
     print(f"[rgb_eval] wrote {out / 'results.json'}")
 
 
 def write_summary(path: Path, res: dict):
-    L = [f"# RGB-ice evaluation\n", f"run `{res['run']}`, TinySeg threshold {res['threshold']:.3f} (val), colour box {res['colour']}\n"]
+    base = res.get("baseline_run")
+    L = [f"# RGB-ice evaluation\n",
+         f"run `{res['run']}` (augmentation {res.get('augment', 'A')}), TinySeg threshold {res['threshold']:.3f} (val"
+         + (f"; val memory F1 at {KEY_BAND} m {res['val_memory_f1_key_band']:.3f}" if res.get("val_memory_f1_key_band") is not None else "")
+         + f"), colour box {res['colour']}\n"]
+    if base:
+        L.append(f"baseline (round 1): `{base}` at threshold {res['baseline_threshold']:.3f}\n")
     for name, r in res["splits"].items():
         L.append(f"## {name} ({r['frames']} frames)\n")
+        if "vs_baseline" in r:
+            vb = r["vs_baseline"]
+            L.append("| decision rule (this run vs round 1) | this run | round 1 | diff | 95 % CI | pass |\n|---|---:|---:|---:|---|---|")
+            for k, lab in (("false_slowdown", "1. false-slowdown rate (CI upper < 0)"),
+                           ("privileged_slowdowns_kept", "2. privileged slowdowns kept (CI lower > -0.03)")):
+                x = vb[k]
+                L.append(f"| {lab} | {x['this']:.3f} | {x['baseline']:.3f} | {x['diff']:+.3f} | {x['ci95'][0]:+.3f} .. {x['ci95'][1]:+.3f} | {'yes' if x['pass'] else 'NO'} |")
+            x = vb["memory_f1_vs_colour"]
+            L.append(f"| 3. memory F1 at {KEY_BAND} m, this run - colour (CI lower > 0) | | | {x['diff']:+.3f} | {x['ci95'][0]:+.3f} .. {x['ci95'][1]:+.3f} | {'yes' if x['pass'] else 'NO'} |")
+            L.append(f"\nAll three: **{'pass' if vb['all_pass'] else 'fail'}**\n")
         L.append("| pixels | ice IoU | precision | recall |\n|---|---:|---:|---:|")
-        for m in ("tinyseg", "colour"):
+        for m in ("tinyseg", "round1", "colour"):
             x = r["pixels"].get(m, {})
             if x:
                 L.append(f"| {m} | {x['ice_iou']:.3f} | {x['ice_precision']:.3f} | {x['ice_recall']:.3f} |")
         if "bev" in r:
-            L.append("\n| BEV band (m ahead) | ice share | observed now | TinySeg F1 now | TinySeg F1 memory | TinySeg AUROC memory | colour F1 memory |")
-            L.append("|---|---:|---:|---:|---:|---:|---:|")
+            ms = [m for m in ("tinyseg", "round1") if m in r["bev"]]
+            L.append("\n| BEV band (m ahead) | ice share | observed now | " + " | ".join(f"{m} F1 now | {m} F1 memory | {m} AUROC memory" for m in ms)
+                     + " | colour F1 memory |")
+            L.append("|---|---:|---:|" + "---:|" * (3 * len(ms) + 1))
             for b in BANDS:
                 t, c = r["bev"]["tinyseg"][b], r["bev"]["colour"][b]
-                L.append(f"| {b} | {t['ice_frac']:.3f} | {t['observed_frac_now']:.2f} | {t['f1_now']:.3f} | {t['f1_memory']:.3f} | "
-                         f"{t['auroc_memory']:.3f} | {c['f1_memory']:.3f} |")
+                cells = " | ".join(f"{r['bev'][m][b]['f1_now']:.3f} | {r['bev'][m][b]['f1_memory']:.3f} | {r['bev'][m][b]['auroc_memory']:.3f}" for m in ms)
+                L.append(f"| {b} | {t['ice_frac']:.3f} | {t['observed_frac_now']:.2f} | {cells} | {c['f1_memory']:.3f} |")
             pf = r["paired_memory_f1_key_band"]
             L.append(f"\nMemory F1 at {KEY_BAND} m, TinySeg - colour: {pf['diff']:+.3f} (95 % CI {pf['ci95'][0]:+.3f} .. {pf['ci95'][1]:+.3f}, "
-                     f"{pf['episodes']} episodes)\n")
+                     f"{pf['episodes']} episodes). Second-observation memory (ablation): {r['two_obs_memory_f1_key_band']:.3f}\n")
             sd = r["slowdown"]
-            L.append("| slowdown (deployed rule) | rate | agreement with privileged | privileged slowdowns kept |\n|---|---:|---:|---:|")
-            L.append(f"| privileged | {sd['rate']['privileged']:.3f} | 1 | 1 |")
-            for k in ("tinyseg", "colour", "none"):
-                L.append(f"| {k} | {sd['rate'][k]:.3f} | {sd['agreement_with_privileged'][k]:.3f} | {sd['privileged_slow_recall'][k]:.3f} |")
+            L.append("| slowdown (deployed rule) | rate | false-slowdown rate | agreement with privileged | privileged slowdowns kept |\n|---|---:|---:|---:|---:|")
+            L.append(f"| privileged | {sd['rate']['privileged']:.3f} | 0 | 1 | 1 |")
+            for k in sd["agreement_with_privileged"]:
+                L.append(f"| {k} | {sd['rate'][k]:.3f} | {sd['false_slowdown_rate'][k]:.3f} | {sd['agreement_with_privileged'][k]:.3f} | {sd['privileged_slow_recall'][k]:.3f} |")
             pa = r["paired_slowdown_agreement"]
             L.append(f"\nAgreement, TinySeg - colour: {pa['diff']:+.3f} (95 % CI {pa['ci95'][0]:+.3f} .. {pa['ci95'][1]:+.3f})\n")
+            if r.get("slowdown_by_light"):
+                ks = [k for k in ("tinyseg", "round1", "colour") if k in sd["rate"]]
+                L.append("| light (walking frames) | frames | privileged rate | " + " | ".join(f"{k} false / kept" for k in ks) + " |")
+                L.append("|---|---:|---:|" + "---|" * len(ks))
+                for b, x in r["slowdown_by_light"].items():
+                    L.append(f"| {b} | {x['frames']} | {x['privileged_rate']:.3f} | "
+                             + " | ".join(f"{x[k]['false_slowdown_rate']:.3f} / {x[k]['privileged_slow_recall']:.3f}" for k in ks) + " |")
+                L.append("")
+        for key, title in (("pixels_by_family", "family / frame kind"), ("pixels_by_contrast", "ice_contrast (frame)"), ("pixels_by_light", "light")):
+            if r.get(key):
+                ms = [m for m in ("tinyseg", "round1", "colour") if m in next(iter(r[key].values()))]
+                L.append(f"| pixels by {title} | frames | " + " | ".join(f"{m} IoU / P / R" for m in ms) + " |")
+                L.append("|---|---:|" + "---|" * len(ms))
+                for b, x in r[key].items():
+                    L.append(f"| {b} | {x[ms[0]]['frames']} | " + " | ".join(f"{x[m]['ice_iou']:.3f} / {x[m]['ice_precision']:.3f} / {x[m]['ice_recall']:.3f}" for m in ms) + " |")
+                L.append("")
     path.write_text("\n".join(L) + "\n")
 
 

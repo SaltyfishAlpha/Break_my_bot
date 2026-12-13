@@ -102,6 +102,39 @@ def check_split(path: str, n_frames: int = 400, seed: int = 0) -> dict:
         out["posed_pitch_deg_q01_q99"] = np.degrees(np.quantile(rp[:, 1], [0.01, 0.99])).round(2).tolist()
     pf = load_interface()["rgb_ice"].get("posed_frames", {})
     out["yaml_posed_frames_keys"] = sorted(pf)
+    out.update(round2_fields(sp))
+    return out
+
+
+def round2_fields(sp: RgbSplit) -> dict:
+    """Round 2 (handoff 14.8): light spread (one draw per level, deduplicated), ice_contrast, walking-episode balance."""
+    out = {}
+    lights = {tuple(sorted(fr["light"].items())) for fr in sp.frames if "light" in fr}
+    if lights:
+        L = {k: np.array([dict(t)[k] for t in lights], float) for k in ("elevation_deg", "intensity", "kelvin", "ambient")}
+        out["light"] = {"draws": len(lights), **{f"{k}_min_max": [round(float(v.min()), 3), round(float(v.max()), 3)] for k, v in L.items()},
+                        "frac_elevation_le_20": round(float((L["elevation_deg"] <= 20).mean()), 3),
+                        "frac_intensity_le_0.5": round(float((L["intensity"] <= 0.5).mean()), 3)}
+    ic = np.array([fr["ice_contrast"] for fr in sp.frames if "ice_contrast" in fr], float)
+    if len(ic):
+        has = ic[ic >= 0]
+        out["ice_contrast"] = {"frames": len(ic), "frames_with_ice": int(len(has)),
+                               "q05_q25_q50_q75": np.quantile(has, [0.05, 0.25, 0.5, 0.75]).round(2).tolist() if len(has) else [],
+                               "frac_below_5": round(float((has < 5).mean()), 3) if len(has) else float("nan")}
+    eps = sp.walk_episodes()
+    if eps:
+        fam, pol, n = {}, {}, []
+        for e in eps:
+            f0 = sp.frames[e[0]]
+            fam[f0.get("appearance", "?")] = fam.get(f0.get("appearance", "?"), 0) + 1
+            pol[f0.get("policy", "?")] = pol.get(f0.get("policy", "?"), 0) + 1
+            n.append(len(e))
+            if len({sp.frames[k].get("appearance") for k in e}) > 1:
+                out.setdefault("episodes_mixing_families", 0)
+                out["episodes_mixing_families"] += 1
+        out["walk_episodes"] = {"n": len(eps), "by_family": fam, "by_policy": pol,
+                                "frames_min_median_max": [int(min(n)), int(np.median(n)), int(max(n))],
+                                "full_length": int(sum(k >= 75 for k in n))}
     return out
 
 

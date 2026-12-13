@@ -101,6 +101,13 @@ and adapt online.
       0.084 for the colour box: +0.294 [+0.214, +0.380].
     - Downstream it keeps 95–97 % of the privileged flag's slowdowns.
     - But it over-fires on unseen appearances: it slows 34 % of the time vs 19 % privileged.
+  - **Round 2 (2026-12-12; data §14.8, `experiments/w9_rgb_ice/round2/`) fails its pre-registered rule, so round 1
+    stays deployed.**
+    - On the new held-out families `hex` / `planks`, it halves false slowdowns: 0.060 vs 0.120.
+    - Non-inferiority on kept slowdowns was not shown: −0.012 [−0.065, +0.038] vs a −0.03 margin. The test had too
+      little power.
+    - Post hoc, round 2 is better at every threshold on round-2 data, but worse on round 1's own `test`.
+    - A round 3 would train on both rounds, with a fresh held-out split.
   - **Open:** the runtime + closed loop (§14.6–14.7, after §12), which decides whether that trade pays.
 - Earlier: W3 smoke test, both sides. Python: `configs/robot_interface.yaml`, ONNX export, parity tests.
   Unity (`experiments/w3_unity/`): flat, rough and v2 walk in Unity physics; verification levels 1–4 of
@@ -299,7 +306,10 @@ Run from the repo root. Isaac Lab writes checkpoints and `params/{env,agent}.yam
     NAME and NAME_cov detectors, then `--stage summary --baseline A`);
   - tests: `... -m pytest models/world_model models/world_model_jepa`.
 - RGB visible-ice model (`experiments/w9_rgb_ice/`; data from Unity, handoff §14.5, in `logs/rgb_data/<split>/`):
-  - train (CPU, ~30 min): `... -m models.rgb_ice.train --data logs/rgb_data/train --val logs/rgb_data/val --name <name>`;
+  - train (CPU ~30 min, `--device cuda` ~9 min): `... -m models.rgb_ice.train --data logs/rgb_data/train --val logs/rgb_data/val --name <name> [--augment A|B]`;
+  - choose between candidates on val only: `... -m models.rgb_ice.evaluate --run <run> --val <val split> --select_only --out <dir>`;
+  - compare with the deployed model: add `--baseline_run logs/rgb_ice/<deployed run>` to the evaluate command (round 2:
+    `experiments/w9_rgb_ice/round2/`);
   - evaluate: `... -m models.rgb_ice.evaluate --run logs/rgb_ice/<run> --train ... --val ... --test logs/rgb_data/test logs/rgb_data/test_appearance --out experiments/w9_rgb_ice`;
   - export + Unity reference: `... export/export_rgb_onnx.py --run logs/rgb_ice/<run> --reference_split logs/rgb_data/test`;
   - check a new Unity split before training: `... -m models.rgb_ice.check_data logs/rgb_data/<split> ...`;

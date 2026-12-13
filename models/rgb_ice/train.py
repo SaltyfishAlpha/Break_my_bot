@@ -6,8 +6,9 @@
 
 Loss: class-weighted cross-entropy at full image resolution (logits upsampled bilinearly), so thin far-away ice
 rows are supervised. Weights: (class pixel frequency)^-1/2, normalized to mean 1. Augmentation: photometric only
-(brightness, contrast, saturation, a small hue shift, noise); the scene randomization itself comes from the
-generator, and geometry must stay as rendered because the projection uses the true camera model.
+(--augment A: brightness, contrast, saturation, a small hue shift, noise; B adds gamma, colour casts, soft shadow
+polygons and brightness down to 0.4x); the scene randomization itself comes from the generator, and geometry must stay
+as rendered because the projection uses the true camera model.
 """
 
 from __future__ import annotations
@@ -53,10 +54,36 @@ def to_tensor(rgb: np.ndarray, idx: np.ndarray, dev: str) -> torch.Tensor:
     return torch.from_numpy(np.ascontiguousarray(rgb[np.sort(idx)])).to(dev).permute(0, 3, 1, 2).float() / 255.0
 
 
-def augment(x: torch.Tensor, g: torch.Generator) -> torch.Tensor:
+def shadow_polygons(x: torch.Tensor, g: torch.Generator, p: float = 0.5) -> torch.Tensor:
+    """Darken a soft-edged random convex polygon (5 half-planes around a random centre) in a fraction p of the images."""
+    B, _, H, W = x.shape
+    dev = x.device
+    u = lambda *s: torch.rand(*s, generator=g, device=dev)  # noqa: E731
+    K = 5
+    cx, cy = u(B, 1, 1, 1) * W, u(B, 1, 1, 1) * H
+    ang = 2 * np.pi * (u(B, 1, 1, 1) + (torch.arange(K, device=dev).view(1, K, 1, 1) + 0.6 * (u(B, K, 1, 1) - 0.5)) / K)
+    dist = (0.08 + 0.5 * u(B, K, 1, 1)) * W
+    yy, xx = torch.meshgrid(torch.arange(H, device=dev, dtype=x.dtype) + 0.5, torch.arange(W, device=dev, dtype=x.dtype) + 0.5,
+                            indexing="ij")
+    inside = (dist - ((xx - cx) * torch.cos(ang) + (yy - cy) * torch.sin(ang))).amin(1, keepdim=True)  # [B, 1, H, W] px
+    mask = torch.sigmoid(inside / (1 + 5 * u(B, 1, 1, 1)))
+    on = (u(B, 1, 1, 1) < p).to(x.dtype)
+    factor = 0.3 + 0.45 * u(B, 1, 1, 1)
+    return x * (1 - on * (1 - factor) * mask)
+
+
+def augment(x: torch.Tensor, g: torch.Generator, kind: str = "A") -> torch.Tensor:
+    """A: round 1's photometric augmentation. B (round 2 candidate, fixed before its data): gamma 0.6-1.6, per-channel
+    colour casts (gain +-15 %), soft shadow polygons in half the images, brightness down to 0.4x, then A's other ops."""
     B = x.shape[0]
     r = lambda lo, hi: lo + (hi - lo) * torch.rand(B, 1, 1, 1, generator=g, device=x.device)  # noqa: E731
-    x = x * r(0.7, 1.3)                                              # brightness
+    if kind == "B":
+        x = x.clamp(0, 1) ** r(0.6, 1.6)                              # gamma
+        x = x * (1 + 0.15 * (2 * torch.rand(B, 3, 1, 1, generator=g, device=x.device) - 1))  # colour cast
+        x = shadow_polygons(x, g)
+    elif kind != "A":
+        raise ValueError(f"augment kind {kind!r}")
+    x = x * (r(0.4, 1.3) if kind == "B" else r(0.7, 1.3))            # brightness
     m = x.mean(dim=(1, 2, 3), keepdim=True)
     x = (x - m) * r(0.75, 1.25) + m                                   # contrast
     grey = x.mean(dim=1, keepdim=True)
@@ -124,6 +151,7 @@ def main():
     p.add_argument("--val_every", type=int, default=0, help="iterations between validations (0: once per epoch)")
     p.add_argument("--val_frames", type=int, default=2000, help="cap on validation frames (evenly spaced)")
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--augment", choices=["A", "B"], default="A", help="A: round 1's; B: round 2's stronger candidate")
     p.add_argument("--device", default="cpu")
     p.add_argument("--threads", type=int, default=8)
     p.add_argument("--out_root", default=str(REPO_ROOT / "logs" / "rgb_ice"))
@@ -158,7 +186,7 @@ def main():
     for it in range(1, iters + 1):
         model.train()
         idx = rng.integers(0, len(rgb), args.batch)
-        x = augment(to_tensor(rgb, idx, dev), g)
+        x = augment(to_tensor(rgb, idx, dev), g, args.augment)
         y = torch.from_numpy(np.ascontiguousarray(lab[np.sort(idx)])).to(dev).long()
         loss = loss_fn(model(x), y, w)
         opt.zero_grad(set_to_none=True)

@@ -196,3 +196,30 @@ def test_colour_threshold_and_slowdown(syn):
     ice[2:, :, 20:30] = 1.0  # a band of visible ice ahead
     d = slowdown(model, h, ice, np.tile([0.8, 0.0, 0.0], (F, 1)), np.array([0, 1, 0, 1]), LAY)
     assert d.shape == (F,) and not d[0]  # flat ground without ice: v1 (ice_excess) never slows
+
+
+def test_augment_b_range_determinism_and_shadow():
+    from .train import shadow_polygons
+
+    x = torch.rand(6, 3, 36, 64)
+    za = augment(x, torch.Generator().manual_seed(3), "B")
+    zb = augment(x, torch.Generator().manual_seed(3), "B")
+    assert torch.equal(za, zb) and za.min() >= 0 and za.max() <= 1
+    with pytest.raises(ValueError):
+        augment(x, torch.Generator(), "C")
+    s = shadow_polygons(torch.ones(64, 3, 36, 64), torch.Generator().manual_seed(0), p=1.0)
+    assert s.max() <= 1 and s.min() >= 0.3 - 1e-6  # only darkens, by at most the 0.3 factor
+    assert ((s < 0.99).flatten(1).any(1)).float().mean() > 0.8  # p = 1: (almost) every image gets a visible shadow
+    assert torch.equal(shadow_polygons(torch.ones(4, 3, 8, 8), torch.Generator(), p=0.0), torch.ones(4, 3, 8, 8))
+
+
+def test_count_memory_needs_two_frames():
+    from .evaluate import CountMemory
+
+    m = CountMemory(0.1, 0.5)
+    pts = np.array([[[0.0, 0.0, 0.0], [0.02, 0.01, 0.0], [1.0, 0.0, 0.0]]])  # first two points share a cell
+    seen = np.array([[True, True, True]])
+    m.update(pts, np.array([[0.9, 0.9, 0.2]]), seen)
+    assert m.read(pts).tolist() == [[1, 1, 0]]  # one frame counts once per cell
+    m.update(pts, np.array([[0.9, np.nan, 0.9]]), np.array([[True, False, True]]))
+    assert m.read(pts).tolist() == [[2, 2, 1]]

@@ -10,9 +10,13 @@
   for `colour`: +0.294 [+0.214, +0.380].
 - **Weak point:** on held-out appearances the model over-fires on ground. It slows 34 % of the time where the
   privileged flag slows 19 %, though it keeps 97 % of the privileged slowdowns.
+- **Round 2** (data §14.8; [results](#round-2-results-2026-12-12)) **fails its rule, so round 1 stays deployed.**
+  - It halves false slowdowns on the new held-out families (0.060 vs 0.120).
+  - Kept slowdowns could not be shown non-inferior (−0.012 [−0.065, +0.038] vs a −0.03 margin). The test had too
+    little power: the CI is wider than the margin.
+  - It is worse on round 1's own test distribution.
 - **Open:**
-  - round 2: the data is specified in `docs/unity_handoff.md` §14.8, and the decision rule is fixed
-    [below](#round-2-plan-and-decision-rule-fixed-2026-12-12-before-its-data);
+  - a possible round 3: one model on both rounds' data, with a fresh held-out split;
   - the closed loop (rule 3) needs Unity §12 (the terrain-risk runner) and §14.6–14.7.
 - **Design and sources:** `docs/rgb_model_design.md`. **Spec:** yaml `rgb_ice`.
 
@@ -257,7 +261,8 @@ If round 2 fails rule 1 or 2, round 1 stays deployed and the report says so. The
 §14.7) runs with whichever model is deployed, on `hex` / `planks`.
 
 ## Round 2 data (generated 2026-12-12, handoff §14.8)
-Unity generator commit `4bcd9b1` (`BMB/RGB/Round 2/...`); one zip, `logs/rgb_data/rgb_round2.zip` (2.9 GB, not in git).
+Unity generator commit `4bcd9b1` (`BMB/RGB/Round 2/...`); one archive, `rgb_round2.zip` (2.9 GB, not in git; it is a tar
+file despite the name, extracted with `tar -xf` into `logs/rgb_data/r2_*`).
 
 | split | frames | walking episodes (counted / started) | families |
 |---|---:|---|---|
@@ -277,3 +282,86 @@ Unity generator commit `4bcd9b1` (`BMB/RGB/Round 2/...`); one zip, `logs/rgb_dat
   - the ΔE >= 12 rule uses the texture mean of the ground (plain and tinted), so the per-frame `ice_contrast` is the
     real check (mean over frames with ice: about 15 in `r2_check`, some frames near 0 where little ice is in view).
 - `r2_test_appearance2` images were not opened on the Unity side.
+
+## Round 2 results (2026-12-12)
+Outputs in `round2/`: `summary.md` and `results.json` (`models.rgb_ice.evaluate` with `--baseline_run`),
+`select_*.json` (the candidate choice), and the post-hoc `operating_curve.{py,md,json}`.
+
+### Data checks (`check_data`, all five splits)
+- Files complete, 320 × 180. The yaml hash differs only by CRLF, as in round 1.
+- Camera = base × mount within 1.3e-5 m and 3e-6°.
+- Window vs label: visible ice → ice 95–96 % (97.5–99.4 % at 0.75–1.2 m), hidden ice → ground 99.5–100 %, ground →
+  ground 98 %.
+- Light (one draw per level), as §14.8 asks:
+  - `r2_train`: 293 draws, elevation 5–80° (26 % ≤ 20°), intensity 0.25–1.49 (26 % ≤ 0.5), 2700–9000 K;
+  - every `r2_test_dim` draw is in the dim tail.
+- `ice_contrast` on frames with ice: median 13.7 (`r2_train`) and 14.0 (`r2_test_appearance2`); 19 % of frames are
+  below 5.
+- Walking episodes with frames:
+  - train 243: 200 full, 43 ending in a fall or an exit;
+  - val 53; test_dim 70;
+  - test_appearance2 148 (hex 77, planks 71);
+  - about half are v1.
+
+### Training and selection
+Both candidates trained on the GPU (8–9.5 min each; round 1 trained on the CPU) with round 1's settings: 30 epochs,
+batch 32, lr 2e-3, seed 0.
+
+| candidate | run | best val pixel ice IoU | val threshold | val corridor memory F1 |
+|---|---|---:|---:|---:|
+| **A** (round 1's augmentation) | `logs/rgb_ice/2026-12-12_19-13-31_w9_rgb_r2_A` | 0.475 | 0.50 | **0.623** |
+| B (stronger augmentation) | `logs/rgb_ice/2026-12-12_19-21-57_w9_rgb_r2_B` | 0.462 | 0.56 | 0.591 |
+
+A is chosen. The stronger augmentation did not help on `r2_val`.
+
+### Decision (`r2_test_appearance2`, 148 episodes; round 2 = A at 0.50, round 1 at 0.45)
+| rule | round 2 | round 1 | difference [95 % CI] | holds |
+|---|---:|---:|---|---|
+| 1. false-slowdown rate falls (CI upper < 0) | 0.060 | 0.120 | −0.060 [−0.087, −0.034] | yes |
+| 2. privileged slowdowns kept (CI lower > −0.03) | 0.905 | 0.917 | −0.012 [−0.065, +0.038] | **no** |
+| 3. corridor memory F1, round 2 − colour (CI lower > 0) | 0.586 | | +0.441 [+0.376, +0.503] | yes |
+
+**Round 2 fails rule 2, so round 1 stays deployed.** The yaml threshold (0.45) and `go2_rgb_ice.onnx` are unchanged.
+
+### All splits (reported, not decisive)
+| split | false slowdowns, r2 / r1 | privileged kept, r2 / r1 | pixel ice IoU, r2 / r1 | corridor memory F1, r2 / r1 / colour | rules 1 / 2 / 3 |
+|---|---|---|---|---|---|
+| `r2_test_appearance2` | 0.060 / 0.120 | 0.905 / 0.917 | 0.433 / 0.337 | 0.586 / 0.486 / 0.145 | yes / no / yes |
+| `r2_test_dim` | 0.053 / 0.107 | 0.948 / 0.952 | 0.412 / 0.265 | 0.530 / 0.410 / 0.074 | yes / yes / yes |
+| `test` (round 1's families and light) | 0.096 / 0.063 | 0.910 / 0.946 | 0.247 / 0.377 | 0.404 / 0.587 / 0.203 | no / no / yes |
+| `test_appearance` (round 1's, inspected) | 0.055 / 0.154 | 0.918 / 0.967 | 0.359 / 0.257 | 0.522 / 0.378 / 0.070 | yes / no / yes |
+
+On `r2_test_appearance2`:
+- **Light.** Round 1's false slowdowns are 0.088 in dim light and 0.161 in normal light; round 2's are 0.057 and 0.063.
+- **Contrast.** Round 2's pixel IoU is higher in every `ice_contrast` bin: 0.40 vs 0.32 below 5, 0.54 vs 0.47 at 25 and
+  above.
+- **Families.** Walking-frame pixel IoU: hex 0.446 vs 0.357, planks 0.444 vs 0.335.
+- **Second-observation memory** (ablation, all four splits): corridor F1 changes by −0.008 to +0.015, false slowdowns
+  by −0.016 to −0.005, privileged kept by −0.015 to +0.003. No clear gain, so it is not pursued.
+
+### Post-hoc, after the decision: threshold sweep (`round2/operating_curve.md`)
+Both models are swept over thresholds 0.2–0.8 on the same walking frames.
+- **On round-2 data, round 2 is better at every threshold.** It keeps about as many privileged slowdowns with about
+  half the false slowdowns.
+  - On `r2_test_appearance2`, at the same threshold of 0.45: kept 0.922 vs 0.917, false 0.067 vs 0.120.
+  - Paired, false slowdowns −0.053 [−0.080, −0.027] and kept +0.004 [−0.042, +0.051].
+- **So rule 2 failed for lack of power, not because of an effect.**
+  - With 148 episodes the CI of the kept difference is about ±4.5 points, wider than the 3-point margin. Even a model
+    with an equal kept rate fails it.
+  - The margin should have been sized from round 1's episode variance; that was a design error in the rule.
+- **On round 1's `test`, round 2 is worse at every threshold.**
+  - False slowdowns are 0.099 vs 0.063 at 0.45, and speckle walking pixel IoU is 0.108 vs 0.218.
+  - Round 2 never saw round 1's rendering (light, ice materials, no contrast floor), and it does not cover it.
+- **On `test_appearance`, round 2 trades.** It has fewer false slowdowns but keeps 3–6 points fewer slowdowns at every
+  threshold.
+
+### Conclusion
+- **Round 1 stays deployed, per the rule.**
+- **On its own distribution, round 2 is the better model.** False slowdowns halve on the new held-out families and in
+  dim light, at about the same kept rate.
+- **But round 2 loses round 1's distribution.** Neither model covers both.
+- **A round 3 would need** (its rule fixed before its data):
+  1. one model trained on both rounds (`train` + `r2_train`, selected on `val` + `r2_val`);
+  2. a fresh held-out split, because `r2_test_appearance2` has now made a decision;
+  3. rule 2 sized from round 2's episode variance: about 400 walking episodes for a 3-point margin, or a 5-point margin
+     at about 150 episodes.
