@@ -12,6 +12,9 @@ namespace BMB
         public float RateHz { get; set; }
         public List<string> Classes { get; set; }
         public RgbProjectionSpec Projection { get; set; }
+        public RgbMemorySpec Memory { get; set; }
+        /// <summary>P(visible ice) above this is "ice" in the memory (yaml rgb_ice.threshold).</summary>
+        public double Threshold { get; set; }
         public PosedFramesSpec PosedFrames { get; set; }
     }
 
@@ -34,6 +37,13 @@ namespace BMB
     {
         /// <summary>A window point is occluded if a ray from the camera hits closer than range − (tol[0] + tol[1] · range).</summary>
         public float[] OcclusionTolM { get; set; }
+    }
+
+    /// <summary>Doubles on purpose: cell keys are round(x / res) and must agree with the Python reference (float64) at cell borders.</summary>
+    public sealed class RgbMemorySpec
+    {
+        public double Res { get; set; }
+        public double MaxAgeS { get; set; }
     }
 
     public sealed class PosedFramesSpec
