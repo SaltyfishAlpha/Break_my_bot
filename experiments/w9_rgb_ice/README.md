@@ -1,23 +1,22 @@
 # W9: RGB visible-ice model (front camera → terrain-risk ice input)
 
 **Status (2026-12-12).**
-- **Done:**
+- **Round 1:**
   - Unity data (§14.1–14.5): 41.5k frames, checked against the Linux conventions;
   - training: 33 min on CPU;
   - offline evaluation, the threshold (written to the yaml), ONNX export and the Unity reference.
   - [Results](#results-2026-12-12).
-- **Primary rule (offline):** passes. On held-out appearances, memory BEV F1 at 0.75–1.2 m is 0.378 for `rgb` and 0.084
+- **Round 1's primary rule (offline):** passes. On held-out appearances, memory BEV F1 at 0.75–1.2 m is 0.378 for `rgb` and 0.084
   for `colour`: +0.294 [+0.214, +0.380].
-- **Weak point:** on held-out appearances the model over-fires on ground. It slows 34 % of the time where the
+- **Round 1's weak point:** on held-out appearances the model over-fires on ground. It slows 34 % of the time where the
   privileged flag slows 19 %, though it keeps 97 % of the privileged slowdowns.
-- **Round 2** (data §14.8; [results](#round-2-results-2026-12-12)) **fails its rule, so round 1 stays deployed.**
-  - It halves false slowdowns on the new held-out families (0.060 vs 0.120).
-  - Kept slowdowns could not be shown non-inferior (−0.012 [−0.065, +0.038] vs a −0.03 margin). The test had too
-    little power: the CI is wider than the margin.
-  - It is worse on round 1's own test distribution.
-- **Open:**
-  - a possible round 3: one model on both rounds' data, with a fresh held-out split;
-  - the closed loop (rule 3) needs Unity §12 (the terrain-risk runner) and §14.6–14.7.
+- **Round 2** (data §14.8; [results](#round-2-results-2026-12-12)) failed its rule. Its kept-slowdown test had too
+  little power, and the model was worse on round 1's renders.
+- **Round 3, deployed** (both rounds' training data; [results](#round-3-results-2026-12-12-passes-replaces-round-1)):
+  - It passes all four rules on the fresh `r3_test`. False slowdowns are 0.070 vs 0.145, and kept slowdowns are
+    −0.016 [−0.039, +0.006] against a −0.05 margin.
+  - `go2_rgb_ice.onnx` is now round 3, and yaml `rgb_ice.threshold` is 0.60.
+- **Open:** the closed loop (rule 3) needs Unity §12 (the terrain-risk runner) and §14.6–14.7.
 - **Design and sources:** `docs/rgb_model_design.md`. **Spec:** yaml `rgb_ice`.
 
 ## Question
@@ -423,3 +422,45 @@ If round 3 fails, round 1 stays deployed and the report says so. This is the las
   on every split. On round 1's own `test`, false slowdowns are 0.014 vs 0.063.
 - **The cost is kept slowdowns on round 1's splits:** 2.6–3.1 points fewer.
 - **Still open:** the decision on `r3_test` (§14.9).
+
+## Round 3 results (2026-12-12): passes, replaces round 1
+**Data.** `r3_test` (handoff §14.9, generator `66db35f`) arrived as `rgb_round3.tar`.
+- Its file times are about 7 h in the future (a Windows clock / time-zone offset), so `frames.jsonl` was `touch`ed to keep
+  the image cache valid.
+- `check_data` (numbers only; no `r3_test` image was opened):
+  - 34 896 frames, 486 walking episodes: 400 full, 100 per family × style, plus 86 that end in a fall.
+  - No episode mixes styles.
+  - Window vs label: visible → ice 96 % (99 % at 0.75–1.2 m), hidden → ground 99.5 %.
+  - The `r1` half has round 1's training light (elevation 21–80°, intensity 0.60–1.50, 4000–7500 K); the `r2` half has
+    round 2's wide range.
+  - One frame that is almost all ice has `ice_contrast` −1, because no ground pixel is near its ice.
+
+**Decision** (`round3/summary.md`, `results.json`). Round 3 at 0.60 vs round 1 at 0.45, 486 episodes.
+
+| rule | round 3 | round 1 | difference [95 % CI] | holds |
+|---|---:|---:|---|---|
+| 1. false-slowdown rate falls (CI upper < 0) | 0.070 | 0.145 | −0.075 [−0.091, −0.057] | yes |
+| 2. privileged slowdowns kept (CI lower > −0.05) | 0.918 | 0.934 | −0.016 [−0.039, +0.006] | yes |
+| 3. corridor memory F1, round 3 − colour (CI lower > 0) | 0.571 | | +0.472 [+0.437, +0.508] | yes |
+| 4. per style, point estimates: `r1` false 0.073 vs 0.154, kept 0.920 vs 0.950; `r2` false 0.067 vs 0.135, kept 0.916 vs 0.917 | | | | yes |
+
+**All four hold, so round 3 replaces round 1:**
+- `export/models/go2_rgb_ice.onnx` is now the round-3 run, iteration 47 944;
+- yaml `rgb_ice.threshold` is 0.60;
+- the Unity reference `experiments/w3_reference/go2_rgb_ice.json` is regenerated (its fixed reference threshold stays
+  0.5);
+- the parity tests pass.
+
+**Reported** (round 2 at 0.50 for reference):
+- Corridor memory F1: 0.571 for round 3, 0.416 for round 1, 0.558 for round 2.
+- Pixel ice IoU: 0.391 / 0.288 / 0.404.
+- Slowdown rate: round 3 0.238, round 1 0.315, round 2 0.229; privileged 0.183.
+- Dim light: false slowdowns 0.061 vs 0.103 for round 1; kept 0.883 vs 0.872.
+- Second-observation memory (ablation): corridor F1 0.590 vs 0.571, false 0.048 vs 0.070, kept 0.908 vs 0.918. This
+  is the first split where it helps a little. Not deployed, because it was not part of the rule.
+
+**What the three rounds show.**
+- Round 2's data fixed round 1's false positives on the looks it covered but lost round 1's.
+- Training on both keeps both: round 3 halves round 1's false slowdowns on new families in both rendering styles, and
+  keeps the slowdowns within 2 points.
+- Still open: the closed loop (rule 3 of round 1, §14.6–14.7), now with round 3's model.

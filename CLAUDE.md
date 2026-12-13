@@ -10,7 +10,7 @@ the robot uses a learned world model to predict outcomes, detect physics changes
 and adapt online.
 
 ## Current status
-- Phase: W9–10 results (report, demo video); RGB ice model trained, its Unity runtime + closed loop open   <!-- update at the start of every phase -->
+- Phase: W9–10 results (report, demo video); RGB ice model round 3 deployed (2026-12-12), its Unity runtime + closed loop open   <!-- update at the start of every phase -->
 - Last milestone done: W6–8 game + experiment 1, both engines (2026-12-11). Earlier: W4–5 world model, Isaac side (2026-11-07).
   - **Model.** `export/models/go2_wm.onnx`: 5-member Gaussian MLP ensemble. Its dynamics are trained on normal physics only, so
     ice and pushes stay surprising; its fall head is refit on the full randomization.
@@ -96,7 +96,7 @@ and adapt online.
     a synthetic end-to-end smoke run. Decision rule fixed in the README.
   - **Trained 2026-12-12** on the Unity data of §14.1–14.5 (41.5k frames; `models/rgb_ice/check_data.py` confirms the
     conventions).
-    - Run `logs/rgb_ice/2026-12-12_00-12-09_w9_rgb`; `export/models/go2_rgb_ice.onnx`; yaml `rgb_ice.threshold` 0.45.
+    - Run `logs/rgb_ice/2026-12-12_00-12-09_w9_rgb`, threshold 0.45 (replaced by round 3, below).
     - **The offline primary rule passes.** Corridor (0.75–1.2 m) memory BEV F1 on held-out appearances is 0.378 vs
       0.084 for the colour box: +0.294 [+0.214, +0.380].
     - Downstream it keeps 95–97 % of the privileged flag's slowdowns.
@@ -107,9 +107,15 @@ and adapt online.
     - Non-inferiority on kept slowdowns was not shown: −0.012 [−0.065, +0.038] vs a −0.03 margin. The test had too
       little power.
     - Post hoc, round 2 is better at every threshold on round-2 data, but worse on round 1's own `test`.
-    - **Round 3 (in progress):** one model on both rounds' training data (`logs/rgb_ice/*_w9_rgb_r3`). It is tested on a
-      fresh 400-episode split `r3_test` (handoff §14.9: `bricks` / `marble`, round-1 and round-2 rendering styles),
-      which is being generated on Windows. Rule in the README (kept margin 0.05, plus a per-style check).
+  - **Round 3 (2026-12-12), deployed: passes all four pre-registered rules.**
+    - One model on both rounds' training data: run `logs/rgb_ice/2026-12-12_20-17-16_w9_rgb_r3`.
+    - It is now `export/models/go2_rgb_ice.onnx`, and yaml `rgb_ice.threshold` is 0.60 (from `val` + `r2_val`).
+    - Fresh `r3_test` (handoff §14.9): `bricks` / `marble`, round-1 and round-2 rendering styles, 486 episodes.
+      - False slowdowns: 0.070 vs round 1's 0.145, −0.075 [−0.091, −0.057].
+      - Kept: −0.016 [−0.039, +0.006] (margin −0.05).
+      - Corridor F1 vs the colour box: +0.47.
+      - Both styles hold.
+    - Unity: run `BMB/Sync models`, then rerun the RGB reference tests.
   - **Open:** the runtime + closed loop (§14.6–14.7, after §12), which decides whether that trade pays.
 - Earlier: W3 smoke test, both sides. Python: `configs/robot_interface.yaml`, ONNX export, parity tests.
   Unity (`experiments/w3_unity/`): flat, rough and v2 walk in Unity physics; verification levels 1–4 of
