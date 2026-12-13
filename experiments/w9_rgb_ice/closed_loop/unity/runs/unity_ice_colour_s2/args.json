@@ -1,0 +1,1 @@
+{"steps": 1000, "levels": 6, "robots_per_level": 36, "arm": "colour", "seed": 2, "engine": "unity", "terrain": "unity_ice", "families": ["hex", "planks"], "hidden_fraction": 0.5, "risk_updates": 21594, "risk_triggers": 3044, "solver": "PGS"}
