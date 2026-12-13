@@ -1,6 +1,6 @@
 # W9: RGB visible-ice model (front camera → terrain-risk ice input)
 
-**Status (2026-12-12).**
+**Status (2026-12-13).**
 - **Round 1:**
   - Unity data (§14.1–14.5): 41.5k frames, checked against the Linux conventions;
   - training: 33 min on CPU;
@@ -16,7 +16,9 @@
   - It passes all four rules on the fresh `r3_test`. False slowdowns are 0.070 vs 0.145, and kept slowdowns are
     −0.016 [−0.039, +0.006] against a −0.05 margin.
   - `go2_rgb_ice.onnx` is now round 3, and yaml `rgb_ice.threshold` is 0.60.
-- **Open:** the closed loop (rule 3) needs Unity §12 (the terrain-risk runner) and §14.6–14.7.
+- **Closed loop in Unity (rule 3; [results](#closed-loop-in-unity-rule-3-fails-analysed-2026-12-13)): fails for v1.** On v1's
+  falls on ice per 100 m, `rgb` recovers 0.34 of the privileged flag's reduction; the rule needs 0.50. Against
+  `colour` it is +0.05 [−0.55, +0.67]. Over all falls `rgb` is v1's worst arm, because of extra falls off ice.
 - **Design and sources:** `docs/rgb_model_design.md`. **Spec:** yaml `rgb_ice`.
 
 ## Question
@@ -463,4 +465,62 @@ If round 3 fails, round 1 stays deployed and the report says so. This is the las
 - Round 2's data fixed round 1's false positives on the looks it covered but lost round 1's.
 - Training on both keeps both: round 3 halves round 1's false slowdowns on new families in both rendering styles, and
   keeps the slowdowns within 2 points.
-- Still open: the closed loop (rule 3 of round 1, §14.6–14.7), now with round 3's model.
+- The closed loop (rule 3 of round 1, §14.6–14.7) ran with round 3's model and fails; see the next section.
+
+## Closed loop in Unity: rule 3 fails (analysed 2026-12-13)
+**Run (Windows):** `BMB/Eval/RGB ice`, 12 runs = 4 arms × seeds 0-2. Each arm has 324 v1 and 324 v2 robots on 18 levels.
+The levels use the held-out families `hex` / `planks`, and half the ice is hidden. Protocol:
+`closed_loop/unity/README.md`.
+
+**Analysis (Linux):**
+- `closed_loop/rule3.py` writes `closed_loop/unity/rule3.md` / `.json`. The bootstrap is paired over robots
+  (seed, env), 4000 resamples, with a level-cluster bootstrap as a check.
+- `isaac/closed_loop_summary.py` writes the generic table to `closed_loop/unity/summary_unity_ice.md`. It now treats a
+  terrain whose only event is `none` as a rate terrain; experiment 1's summaries reproduce byte for byte.
+- How the rule is read:
+  - "falls on ice" = visible + hidden (a foot on that kind of ice in the second before the fall);
+  - "half" is a point estimate;
+  - "beat colour" needs the CI upper end < 0.
+
+**v1, falls on ice per 100 m (the rule's metric):**
+
+| arm | falls | per 100 m | vs none [95 % CI over robots] |
+|---|---:|---:|---|
+| none | 59 | 1.87 | |
+| privileged | 31 | 1.15 | −0.73 [−1.33, −0.11] |
+| rgb | 42 | 1.63 | −0.25 [−0.88, +0.39] |
+| colour | 48 | 1.58 | −0.30 [−0.85, +0.24] |
+
+- `rgb` recovers 0.34 of `privileged`'s reduction. The rule needs 0.50: **not met**.
+- `rgb` − `colour` = +0.05 [−0.55, +0.67]. The rule needs the CI upper end below 0: **not met**.
+- **Rule 3 fails.** The camera model does not replace the privileged flag in v1's closed loop.
+- The test had enough power to see the flag itself work: in Unity the privileged flag cuts v1's ice falls by 39 %, and
+  the CI excludes 0.
+- The level-cluster CIs agree.
+
+**Reported, not part of the rule:**
+- **v1, all falls:** `rgb` is the worst arm. Its rate is 4.22 per 100 m, against 3.59 for `none`, 3.07 for
+  `privileged` and 3.28 for `colour`.
+  - `rgb` − `colour` is +0.94 [+0.00, +1.87] per 100 m.
+  - `rgb` − `privileged` is +1.15 [+0.29, +2.04].
+  - The extra falls happen off ice: 2.59 per 100 m with no ice under the feet, against 1.71 for `none` and `colour`.
+  - `rgb` holds v1 in the cautious gait 31.6 % of the time; `privileged` does so 22.1 % of the time.
+  - Offline, round 3 slowed 0.238 of the time against 0.183 for the flag. W6 showed that v1 falls more when it is
+    slowed on geometry.
+  - Over-slowing is therefore a likely cause of the extra off-ice falls, but it was not tested here.
+- **v2, all falls:**
+  - `privileged` −0.60 [−1.11, −0.10];
+  - `rgb` −0.40 [−0.93, +0.12], about two thirds of the flag's effect;
+  - `rgb` − `colour` −0.26 [−0.81, +0.23].
+  - On ice alone, `rgb` recovers only 0.17 of the flag's effect, but there are few falls (18 / 8 / 16 / 13).
+- **Why `rgb` prevents fewer ice falls than the flag while slowing more** is not known. Neither of these hypotheses
+  was tested:
+  - the memory only holds cells the camera has seen;
+  - the slowdowns may come at different times.
+
+**Consequences:**
+- The offline rules (round 3) pass, and the closed-loop rule fails. The report states both.
+- Rule 3 is decided on these 12 runs. Extra seeds would be reported only; they would not reopen the test.
+- Whether the game uses the camera as the slowdown's ice source is the user's call. The recommendation is to keep the
+  privileged map as the default for the slowdown. The RGB path can stay as a visible option (HUD, camera mode); it
+  must not be presented as a safety gain.

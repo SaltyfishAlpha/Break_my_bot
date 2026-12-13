@@ -421,7 +421,7 @@ COM, gains, PGS). Same protocol as Isaac:
   spends about 14 min in it. Skip the model in `always` and `oracle-latch`.
 
 ## 14. RGB visible-ice model (W9, Unity side)
-**Status, 2026-12-13: §14.1-14.7 built and run.** Data generators for rounds 1-3 (`RgbDataGenerator`), `RgbIceRunner` / `RgbIceProjection` / `IceMemoryMap` / `RgbIceSensor` (§14.6), parity tests against `go2_rgb_ice.json` (§14.7), and the closed loop `BMB/Eval/RGB ice` (12 runs, `experiments/w9_rgb_ice/closed_loop/unity/`). On the Unity quick bootstrap rule 3 is not met for v1; the formal summary on Linux is still to run.
+**Status, 2026-12-13: §14.1-14.7 built and run.** Data generators for rounds 1-3 (`RgbDataGenerator`), `RgbIceRunner` / `RgbIceProjection` / `IceMemoryMap` / `RgbIceSensor` (§14.6), parity tests against `go2_rgb_ice.json` (§14.7), and the closed loop `BMB/Eval/RGB ice` (12 runs, `experiments/w9_rgb_ice/closed_loop/unity/`). Linux analysis (2026-12-13, `experiments/w9_rgb_ice/closed_loop/unity/rule3.md`): rule 3 fails for v1 (falls on ice: `rgb` recovers 0.34 of the flag's reduction, the rule needs 0.50; `rgb` − `colour` +0.05 [−0.55, +0.67]).
 A small segmentation net reads the front camera and produces terrain-risk's `ice` input (§12.1), which today comes
 from the level's privileged ice map.
 - **Why.** In Isaac the ice input lifts the fall AUROC on visible ice from 0.75–0.79 to 0.91, and v1's ice-triggered

@@ -118,11 +118,19 @@ and adapt online.
       - Corridor F1 vs the colour box: +0.47.
       - Both styles hold.
     - Unity: run `BMB/Sync models`, then rerun the RGB reference tests.
-  - **Unity runtime and closed loop done (2026-12-13)** (`experiments/w9_rgb_ice/closed_loop/unity/README.md`; `RgbIceSensor`, `RgbIceProjection`, `IceMemoryMap`,
-    `BMB/Eval/RGB ice`, parity tests against `go2_rgb_ice.json`). 12 runs (4 arms × seeds 0-2, 324 robots per policy and arm). Falls per 100 m, v1:
-    none 3.59, privileged 3.07, rgb 4.22, colour 3.28; v2: 1.80, 1.20, 1.40, 1.66. On these numbers **rule 3 is not met for v1** (rgb is not better than none;
-    the privileged effect itself is not significant at this n). The Unity side only did a quick bootstrap; **the formal summary (`isaac/closed_loop_summary.py` on
-    that folder, paired CI over robots) is still to run on Linux.** Whether to deploy the RGB path is the user's call.
+  - **Unity runtime and closed loop done (2026-12-13); rule 3 fails for v1** (Linux analysis
+    `experiments/w9_rgb_ice/closed_loop/rule3.py` → `closed_loop/unity/rule3.md`; Unity protocol `closed_loop/unity/README.md`).
+    - 12 runs: 4 arms × seeds 0-2, 324 robots per policy and arm, paired over robots.
+    - v1, falls on ice per 100 m (the rule's metric): none 1.87, privileged 1.15 (−0.73 [−1.33, −0.11]), rgb 1.63,
+      colour 1.58.
+      - `rgb` recovers 0.34 of the flag's reduction; the rule needs 0.50.
+      - `rgb` − `colour` is +0.05 [−0.55, +0.67].
+    - v1, all falls: `rgb` is the worst arm (4.22 vs none 3.59). The extra falls are off ice, and `rgb` holds the
+      cautious gait 32 % of the time vs 22 % for the flag.
+    - v2 (reported): all falls, `rgb` −0.40 [−0.93, +0.12] vs the flag's −0.60.
+    - Offline passes and the closed loop fails; the report states both.
+    - Whether the game uses the camera as the slowdown's ice source is the user's call. Recommended: keep the
+      privileged map.
 - Done 2026-12-13 (Windows): the AI pilot sees through the Go2 camera, and the ten-level ladder.
   - **In-game Claude agent (route B)**, `Runtime/Pilot/ClaudeApiAgent.cs`: the Messages API streamed straight into `PilotToolbox` (no MCP), reasoning streamed into the
     CLAUDE · LIVE card (`PilotThoughts`), `VISION: CAMERA` (only the Go2's front camera, 640 × 360, no obstacle or ice lists) or `MAP` (the level's own lists). MCP round trips

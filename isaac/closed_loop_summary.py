@@ -398,7 +398,9 @@ def main():
         rs = [r for r in runs if r["terrain"] == terrain]
         engine = rs[0]["engine"]
         title = f"Experiment 1 ({engine}, {terrain})"
-        if terrain == "events_test" or rs[0]["event_step"] > 0:
+        # event terrain if any run has a real event; "none" alone (Unity's BMB/Eval/RGB ice) is a rate terrain,
+        # while in experiment 1 "none" is the no-event control among real events
+        if terrain == "events_test" or any(set(r["cols"]["event"].tolist()) - {"", "none"} for r in rs):
             ev = event_tables(rs)
             write_markdown(ev, None, out / f"summary_{terrain}.md", title)
             if not args.no_figures:

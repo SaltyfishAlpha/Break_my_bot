@@ -3,6 +3,10 @@
 Run: `BMB/Eval/RGB ice` (`unity/Assets/Scripts/Editor/RgbIceEval.cs`), 2026-12-13, Unity 6000.3.8f1, PGS solver.
 Git of the code: `b77af4a` (unity-game). **Complete: 12 of 12 runs** (4 arms × seeds 0-2), no interruption.
 
+**Formal analysis (Linux, 2026-12-13): `rule3.md` (`../rule3.py`). Rule 3 fails for v1.** On falls on ice, `rgb` recovers
+0.34 of the privileged reduction (the rule needs 0.50), and `rgb` − `colour` is +0.05 [−0.55, +0.67]. The quick bootstrap below
+used all falls; the rule's metric is falls on ice.
+
 ## What was run
 - **Terrain-risk slowdown** (§12.2, yaml `terrain_risk.slowdown`) on every robot: every 0.2 s cast the 47 × 37 window, build the ice channel
   from the arm's source, run `go2_terrain_risk.onnx` (twice for v1's `ice_excess`), take the max risk over the corridor of the robot's own
