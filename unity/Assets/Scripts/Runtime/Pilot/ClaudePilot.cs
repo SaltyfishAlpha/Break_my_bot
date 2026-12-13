@@ -35,7 +35,7 @@ namespace BMB
         [SerializeField] bool veto = true;
         [Tooltip("Veto when the imagined P(fall within 1 s) exceeds this")]
         [Range(0f, 1f)] [SerializeField] float vetoFallProb = 0.5f;
-        [Tooltip("On a world-model surprise alarm, cap the command to the cautious gait (policies.v2.cautious_gait)")]
+        [Tooltip("On a world-model surprise alarm, cap the command to the cautious gait (policies.v2.cautious_gait); v2 only")]
         [SerializeField] bool guard = true;
 
         bool subscribed;
@@ -85,14 +85,24 @@ namespace BMB
             }
         }
 
+        /// <summary>
+        /// The policies the guard acts on. Experiment 1 in Unity (experiments/w8_closed_loop/unity): the 2 s cautious hold
+        /// after an alarm cost v1 5.3-5.6 pp of survival after pushes and helped it in no pre-registered test, while v2 was
+        /// not hurt (mu 0.05: +7.2 pp vs none). So v1 walks without it; the setting stays on and applies when v2 drives.
+        /// </summary>
+        public static bool GuardSuitsPolicy(string variant) => variant == "v2";
+
+        /// <summary>The guard is switched on and suits the robot's policy.</summary>
+        bool GuardOn => guard && controller != null && GuardSuitsPolicy(controller.Variant);
+
         /// <summary>Counts changes of the veto / guard settings (a round records whether they changed during it).</summary>
         public int SettingsChanges { get; private set; }
 
         /// <summary>
-        /// The cautious-gait cap is on (guard enabled and a surprise alarm within the hold time). The guard is the
+        /// The cautious-gait cap is on (guard enabled, a v2 robot and a surprise alarm within the hold time). The guard is the
         /// controller's <see cref="AlarmResponse"/> in Hold mode while the pilot is engaged (docs/unity_handoff.md §13.1).
         /// </summary>
-        public bool GuardActive => guard && Engaged && controller.Response.IsCautious(controller.EpisodeStep);
+        public bool GuardActive => GuardOn && Engaged && controller.Response.IsCautious(controller.EpisodeStep);
         public float GuardSecondsLeft => GuardActive ? controller.Response.SecondsLeft(controller.EpisodeStep) : 0f;
 
         /// <summary>The last imagination (imagine tool or veto check), for the view and the HUD.</summary>
@@ -272,7 +282,7 @@ namespace BMB
 
         void ApplyGuardMode()
         {
-            controller.Response.Mode = guard ? AlarmResponseMode.Hold : AlarmResponseMode.Off;
+            controller.Response.Mode = GuardOn ? AlarmResponseMode.Hold : AlarmResponseMode.Off;
             controller.Response.HoldSeconds = GuardHoldSeconds;
         }
 
@@ -367,7 +377,7 @@ namespace BMB
         double lastAlarmRaised = double.NegativeInfinity;
 
         /// <summary>
-        /// The world model was surprised (ice, a push, a trap): with the guard on, hold the cautious gait for
+        /// The world model was surprised (ice, a push, a trap): with the guard on (v2), hold the cautious gait for
         /// <see cref="GuardHoldSeconds"/> (each alarm extends it). The pilot is told at most once per hold time.
         /// </summary>
         void OnSurpriseAlarm(Go2Controller c, WorldModelMonitor m)
@@ -379,12 +389,12 @@ namespace BMB
             Alarms++;
             // The controller's response already extended the hold; fresh = not cautious during this step.
             var fresh = !c.Response.IsCautious(m.EpisodeStep);
-            if (guard && fresh)
+            if (GuardOn && fresh)
                 Record("pilot", $"guard: surprise alarm, cautious gait (≤ {cautiousGait.x:0.0} m/s) for {GuardHoldSeconds:0} s");
             if (Now - lastAlarmRaised < GuardHoldSeconds)
                 return;
             lastAlarmRaised = Now;
-            var cap = guard ? $"; the guard caps speed at {cautiousGait.x:0.0} m/s for {GuardHoldSeconds:0} s" : "";
+            var cap = GuardOn ? $"; the guard caps speed at {cautiousGait.x:0.0} m/s for {GuardHoldSeconds:0} s" : "";
             Raise("alarm", $"world-model surprise alarm ({what}): the robot is not moving as predicted (ice, a push or a trap?){cap}");
         }
 

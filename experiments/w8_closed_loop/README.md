@@ -294,6 +294,7 @@ raised its alarm adds nothing.
    - It is neutral to mildly helpful for v2.
    - It costs v1 5.6 pp after a push in Unity.
    - Either keep it for v2 only, or replace the instant clamp with a ramped deceleration. The ramp is untested.
+   - **Done 2026-12-13: v2 only** (`ClaudePilot.GuardSuitsPolicy`). The history reset is out of the core spec too.
 4. **Prevention has to be proactive.** That means the terrain-risk slowdown (Isaac: v2 −32 % falls per 100 m on ice
    terrain) and its Unity runtime (§12), which the RGB model (§14) feeds.
 5. **The world model's role in the game is foresight and feedback**: the HUD surprise card, the ghost, the pilot's

@@ -38,7 +38,7 @@ Working rules that apply to you:
 | W4–5 world model | Trained and exported: `export/models/go2_wm.onnx`, spec in the yaml `world_model`, Unity reference traces `go2_wm*.json`. See §11. Unity side done (2026-11-08): runner, surprisal + CUSUM in C#, ghost, Unity recalibration (`experiments/unity_wm/`) |
 | Terrain-risk ("vision") model, phases 1–2 | Trained and exported: `export/models/go2_terrain_risk.onnx` (height + visible-ice input), spec in the yaml `terrain_risk`, reference windows `go2_terrain_risk.json`. See §12. Needs a ray-cast grid with an ice flag, the ONNX, a HUD heat map, the slowdown trigger (v2: total risk; v1: ice excess) and ice colliders (visible / hidden, §12.5) |
 | W6–8 game | Unity (branch `unity-game`, merged into `main` 2026-12-09): Playground scene, disturbance tools, HUD, ghost, Isaac eval scenarios in Unity (`experiments/unity_eval/`), Claude pilot (`experiments/claude_pilot/`). Open: experiment 1, alarm → cautious gait |
-| RGB visible-ice model (W9) | Round 1 trained on the §14.1–14.5 data (2026-12-12): `export/models/go2_rgb_ice.onnx`, yaml `rgb_ice.threshold`, results in `experiments/w9_rgb_ice/`. Round 3 (both rounds' data, tested on §14.9's `r3_test`) passed and is deployed (2026-12-12): new `export/models/go2_rgb_ice.onnx`, yaml `rgb_ice.threshold` 0.60, regenerated `experiments/w3_reference/go2_rgb_ice.json` (run `BMB/Sync models` and the RGB reference tests). Next: the runtime and closed loop (§14.6–14.7, after §12) |
+| RGB visible-ice model (W9) | Round 1 trained on the §14.1–14.5 data (2026-12-12): `export/models/go2_rgb_ice.onnx`, yaml `rgb_ice.threshold`, results in `experiments/w9_rgb_ice/`. Round 3 (both rounds' data, tested on §14.9's `r3_test`) passed and is deployed (2026-12-12): new `export/models/go2_rgb_ice.onnx`, yaml `rgb_ice.threshold` 0.60, regenerated `experiments/w3_reference/go2_rgb_ice.json` (run `BMB/Sync models` and the RGB reference tests). Runtime and closed loop done 2026-12-13. Rule 3 fails for v1 (`experiments/w9_rgb_ice/closed_loop/unity/rule3.md`), so the slowdown keeps the privileged ice map (user's decision); CAMERA stays as a demo |
 | W9–10 results | Later |
 
 ## 3. Your task: W3 Unity smoke test
@@ -382,6 +382,10 @@ It listens to the controller's own monitor alarms. Modes:
 - Cautious gait = `policies.v2.cautious_gait`: |(vx, vy)| scaled down to `max_lin_vel`, |wz| clamped to `max_ang_vel`
   (what `PilotDrive.Cautious` does). A robot reset clears hold and latch.
 - `ClaudePilot`'s guard becomes a user of it (mode `hold`, `GuardHoldSeconds`) instead of capping the command itself.
+  - Since 2026-12-13 it acts on v2 only (`ClaudePilot.GuardSuitsPolicy`): in experiment 1 the hold hurt v1 after
+    pushes.
+  - This was edited on Linux, which cannot compile C#. On Windows, compile and run the EditMode tests, including the
+    new `PilotImaginationTests.Guard_acts_on_v2_only`.
 - HUD: an AUTO-CAUTION toggle (off / hold) for the player, and the state on the WORLD MODEL card (for example
   "CAUTIOUS 1.4 s"). The yaml gets `world_model.alarm_response` only after experiment 1 picks a rule; until then the
   defaults above apply.

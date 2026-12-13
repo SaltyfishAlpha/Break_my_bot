@@ -74,7 +74,9 @@ and adapt online.
       `always` gives +24 / +30 pp.
     - Detection: 72–99.5 % within 2 s, 0–1 falls before the first alarm.
   - `world_model.alarm_response` stays out of the yaml.
-  - The pilot's 2 s guard costs v1 after pushes. Keep it for v2 only, or ramp the deceleration (untested).
+  - The pilot's 2 s guard cost v1 after pushes.
+    - Since 2026-12-13 it acts on v2 only: `ClaudePilot.GuardSuitsPolicy`, test `Guard_acts_on_v2_only`.
+    - Ramping the deceleration is untested.
 - W7 second world model: **JEPA dropped 2026-12-10** (pilots only, never trained to full length; reasons in
   `experiments/w7_jepa_wm/README.md`: 0.29 vs 0.83 key detection at 20k iterations, encoder ignores joint velocities).
   - **Done 2026-12-10:** its cheapest control A_cov, the deployed ensemble with whitened residuals (Mahalanobis; no
@@ -87,7 +89,7 @@ and adapt online.
       - At a matched 1 false alarm per 10 min the gain is about 0: v1 −0.3, v2 +1.0 pp.
       - The deceived / truthful pit alarm ratio halves (v1 5.2 → 2.8).
       - v2's single-foot detection drops by 4.4 pp.
-    - **Not deployed:** this is the user's call. The yaml, `OnlineMonitor` and Unity still use A.
+    - **Not deployed** (the user's decision, 2026-12-13). The yaml, `OnlineMonitor` and Unity keep A.
   - The code in `models/world_model_jepa/` stays (`compare.py` is used).
 - In progress: RGB visible-ice model (W9, `experiments/w9_rgb_ice/`, design `docs/rgb_model_design.md`, yaml `rgb_ice`).
   - **Role:** a 42k-param segmentation net (TinySeg) on the Go2 front camera (320 x 180, 120 deg) replaces terrain-risk's
@@ -129,8 +131,8 @@ and adapt online.
       cautious gait 32 % of the time vs 22 % for the flag.
     - v2 (reported): all falls, `rgb` −0.40 [−0.93, +0.12] vs the flag's −0.60.
     - Offline passes and the closed loop fails; the report states both.
-    - Whether the game uses the camera as the slowdown's ice source is the user's call. Recommended: keep the
-      privileged map.
+    - **Decided 2026-12-13: the slowdown keeps the privileged map** (HUD RISK: ICE MAP). The CAMERA source stays as a
+      demo; it is not presented as a safety gain.
 - Done 2026-12-13 (Windows): the AI pilot sees through the Go2 camera, and the ten-level ladder.
   - **In-game Claude agent (route B)**, `Runtime/Pilot/ClaudeApiAgent.cs`: the Messages API streamed straight into `PilotToolbox` (no MCP), reasoning streamed into the
     CLAUDE · LIVE card (`PilotThoughts`), `VISION: CAMERA` (only the Go2's front camera, 640 × 360, no obstacle or ice lists) or `MAP` (the level's own lists). MCP round trips
@@ -278,7 +280,12 @@ docs/         design notes
   - multi-step rollout loss (5–10 steps); check variance calibration on clean data
 - Surprisal: S_t = −log p(s_{t+1} | s_t, a_t); CUSUM accumulation;
   threshold set from a target false-alarm rate on clean data
-- On alarm: clear adaptation history, re-estimate quickly, switch to a cautious gait
+- On alarm (decided 2026-12-13, from experiment 1):
+  - no history reset: it hurt v2;
+  - no reflex by default (AUTO-CAUTION is a player toggle);
+  - the alarm feeds the HUD, the ghost and the pilot's attention events;
+  - the pilot's 2 s cautious-gait guard acts on v2 only. A cautious gait never beat yoked alarms, and the guard hurt v1
+    after pushes.
 
 ## Hard rules
 - **Single source of truth**: obs ordering, action scaling, PD gains, dt and decimation live in

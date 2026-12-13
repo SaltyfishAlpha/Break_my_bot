@@ -141,6 +141,24 @@ namespace BMB.Tests
         }
 
         [Test]
+        public void Guard_acts_on_v2_only()
+        {
+            // Experiment 1 in Unity: the 2 s hold after an alarm hurt v1 after pushes, so a v1 pilot keeps the setting
+            // but gets no cautious hold.
+            Assert.IsTrue(ClaudePilot.GuardSuitsPolicy("v2"));
+            Assert.IsFalse(ClaudePilot.GuardSuitsPolicy("rough"));
+            world = HeadlessWorld.Create();
+            var robot = world.AddRobot("rough", Vector3.zero);
+            var pilot = AddPilot(robot);
+            world.Run(0.5f);
+            pilot.Engage();
+            Assert.IsTrue(pilot.Guard, "the setting stays on");
+            Assert.AreEqual(AlarmResponseMode.Off, robot.Response.Mode, "no cautious hold for v1");
+            Assert.IsFalse(pilot.GuardActive);
+            pilot.Release();
+        }
+
+        [Test]
         public void Surprise_alarm_slows_the_pilot_and_ends_the_wait()
         {
             world = HeadlessWorld.Create();

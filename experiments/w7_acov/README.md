@@ -9,7 +9,7 @@
   - At the same false-alarm rate (1 per 10 min) the gain is about 0: −0.3 pp for v1, +1.0 for v2. It appears only
     above 1.5 per 10 min.
   - A_cov halves the alarm ratio on deceived vs truthful pits.
-- **Not deployed.** Deploying is a separate step that needs the user's decision; see the recommendation.
+- **Not deployed** (the user's decision, 2026-12-13, as recommended). The detector stays A.
 
 The JEPA latent model of W7 was dropped on 2026-12-10, so it was never trained to full length. The reasons are in
 `../w7_jepa_wm/README.md`: at 20k iterations it detected 0.29 of the key events against A's 0.83, and its encoder

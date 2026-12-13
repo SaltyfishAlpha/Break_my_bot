@@ -348,7 +348,7 @@ namespace BMB
             controls.Add(cautionButton);  // after the ghost controls
             riskButton = new Button(ToggleRisk) { text = "RISK: OFF" };
             riskButton.AddToClassList("seg");
-            Tip(riskButton, "Terrain-risk slowdown (§12): cast the ground ahead, show the fall-risk heat map and go cautious (≤ 0.3 m/s, 1 s) when the risk in your path is high. Click to cycle the ice input: OFF → ICE MAP (the level's own flag) → CAMERA (the robot's RGB model)");
+            Tip(riskButton, "Terrain-risk slowdown (§12): cast the ground ahead, show the fall-risk heat map and go cautious (≤ 0.3 m/s, 1 s) when the risk in your path is high. Click to cycle the ice input: OFF → ICE MAP (the level's own flag, the default) → CAMERA (the robot's RGB model: a demo; in the closed loop it did not cut v1's falls on ice, experiments/w9_rgb_ice)");
             controls.Add(riskButton);
             dangerButton = new Button(ToggleDangerMap) { text = "DANGER MAP" };
             dangerButton.AddToClassList("seg");
@@ -655,7 +655,7 @@ namespace BMB
             Tip(pilotModel, "Model and effort of the in-game agent. Lower effort and smaller models answer faster; Opus 5.5 is the default");
             Tip(pilotTake, "Take the robot back from the AI pilot, or hand it over (P)");
             Tip(pilotVeto, "World-model veto: reject orders, and stop running ones, that are imagined to end in a fall");
-            Tip(pilotGuard, "Surprise guard: after a world-model alarm hold the cautious gait for 2 s");
+            Tip(pilotGuard, "Surprise guard: after a world-model alarm hold the cautious gait for 2 s (v2 only: it hurt v1 after pushes)");
             Tip(pilotCard, "Claude drives the robot through MCP tools (walk_to, move, stop, imagine); you try to stop it");
         }
 
