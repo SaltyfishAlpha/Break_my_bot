@@ -403,3 +403,23 @@ The comparison is round 3 at its threshold vs round 1 at 0.45, paired over walki
 
 If round 3 fails, round 1 stays deployed and the report says so. This is the last RGB round before the Unity runtime
 (§14.6–14.7).
+
+### Round 3 training (2026-12-12) and the earlier splits (reported only)
+- **Run:** `logs/rgb_ice/2026-12-12_20-17-16_w9_rgb_r3` (GPU, 13 min, 59k frames).
+  - Best pooled-val pixel ice IoU 0.545, at iteration 47 944.
+  - Pooled-val threshold **0.60** (val corridor memory F1 0.684).
+- **Outputs:** `round3/earlier_splits/` (`summary.md`, `results.json`). Round 1 at 0.45 is the baseline; round 2 at
+  0.50 is reported. The colour box is refit on `train` + `r2_train`.
+- **None of these splits decides round 3.** They have all been used before; `r3_test` decides.
+
+| split | false slowdowns r3 / r1 / r2 | privileged kept r3 / r1 / r2 | corridor memory F1 r3 / r1 / r2 | kept r3 − r1 [95 % CI] |
+|---|---|---|---|---|
+| `r2_test_appearance2` | 0.054 / 0.120 / 0.060 | 0.934 / 0.917 / 0.905 | 0.610 / 0.486 / 0.586 | +0.017 [−0.028, +0.061] |
+| `r2_test_dim` | 0.045 / 0.107 / 0.053 | 0.950 / 0.952 / 0.948 | 0.565 / 0.410 / 0.530 | −0.002 [−0.023, +0.023] |
+| `test` (round 1's) | 0.014 / 0.063 / 0.096 | 0.916 / 0.946 / 0.910 | 0.678 / 0.587 / 0.404 | −0.031 [−0.079, +0.001] |
+| `test_appearance` (round 1's) | 0.042 / 0.154 / 0.055 | 0.941 / 0.967 / 0.918 | 0.544 / 0.378 / 0.522 | −0.026 [−0.049, −0.007] |
+
+- **Both rounds' data removes round 2's regression.** Round 3 has the best corridor F1 and the fewest false slowdowns
+  on every split. On round 1's own `test`, false slowdowns are 0.014 vs 0.063.
+- **The cost is kept slowdowns on round 1's splits:** 2.6–3.1 points fewer.
+- **Still open:** the decision on `r3_test` (§14.9).

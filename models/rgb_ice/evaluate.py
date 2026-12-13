@@ -186,6 +186,23 @@ def walk_bev(split: RgbSplit, prob_ice: dict[str, list], cam, lay, mem_cfg: dict
     return res
 
 
+def concat_bev(bevs: list[dict]) -> dict:
+    """Pool walk_bev outputs of several splits along frames (episode ids kept unique; "frame" stays per split)."""
+    bevs = [b for b in bevs if len(b["gt"])]
+    if not bevs:
+        return {"gt": np.zeros((0,))}
+    out, off, eps = {}, 0, []
+    for b in bevs:
+        eps.append(b["episode"] + off)
+        off += int(b["episode"].max()) + 1
+    for k, v in bevs[0].items():
+        if isinstance(v, dict):
+            out[k] = {kk: np.concatenate([b[k][kk] for b in bevs]) for kk in v}
+        else:
+            out[k] = np.concatenate(eps) if k == "episode" else np.concatenate([b[k] for b in bevs])
+    return out
+
+
 def band_masks(lay) -> dict[str, np.ndarray]:
     fwd = window_forward_m(lay)
     return {b: (fwd >= lo) & (fwd < hi) for b, (lo, hi) in BANDS.items()}
@@ -301,6 +318,10 @@ def main():
     p.add_argument("--threshold", type=float, default=None, help="override the val-selected threshold")
     p.add_argument("--baseline_run", default=None, help="the deployed model, for the paired comparison (round 2: round 1)")
     p.add_argument("--baseline_threshold", type=float, default=None, help="its threshold (default: yaml rgb_ice.threshold)")
+    p.add_argument("--kept_margin", type=float, default=0.03,
+                   help="rule 2's non-inferiority margin on privileged slowdowns kept (round 2: 0.03, round 3: 0.05)")
+    p.add_argument("--extra_run", default=None,
+                   help="one more model, reported only, as name=<run dir>@<threshold> (round 3: round 2's model)")
     p.add_argument("--select_only", action="store_true",
                    help="only the val threshold and the val memory F1 at 0.75-1.2 m (candidate selection) -> <out>/select_<run>.json")
     p.add_argument("--out", required=True)
@@ -318,6 +339,12 @@ def main():
     if args.baseline_run:
         models["round1"], _ = load_model(Path(args.baseline_run) / "model.pt", args.device)
         bthr = args.baseline_threshold if args.baseline_threshold is not None else float(itf["rgb_ice"]["threshold"])
+    extra = None
+    if args.extra_run:
+        name, rest = args.extra_run.split("=", 1)
+        epath, ethr = rest.rsplit("@", 1)
+        extra = (name, float(ethr))
+        models[name], _ = load_model(Path(epath) / "model.pt", args.device)
 
     def model_maps(split: RgbSplit, rgb: np.ndarray, names, chunk: int = 2048) -> dict[str, dict]:
         """P(ice) maps of the walking frames only (the BEV metrics need no others)."""
@@ -333,9 +360,12 @@ def main():
     # threshold on val
     thr, val_f1 = args.threshold, None
     if thr is None or args.select_only:
-        vs = RgbSplit(args.val[0])
-        vrgb, _ = vs.images()
-        vbev = walk_bev(vs, model_maps(vs, vrgb, ["tinyseg"]), cam, lay, mem_cfg)
+        vbevs = []
+        for v in args.val:  # pooled over the val splits
+            vs = RgbSplit(v)
+            vrgb, _ = vs.images()
+            vbevs.append(walk_bev(vs, model_maps(vs, vrgb, ["tinyseg"]), cam, lay, mem_cfg))
+        vbev = concat_bev(vbevs)
         if thr is None:
             thr = select_threshold(vbev, "tinyseg", lay) if len(vbev["gt"]) else 0.5
         val_f1 = bev_metrics(vbev, "tinyseg", thr, lay)[KEY_BAND]["f1_memory"] if len(vbev["gt"]) else float("nan")
@@ -356,7 +386,8 @@ def main():
     print(f"[rgb_eval] colour threshold {colour.p} (train ice IoU {colour.train_iou:.3f})", flush=True)
 
     results = {"run": str(args.run), "checkpoint_iter": ck.get("iter"), "augment": ck.get("args", {}).get("augment", "A"),
-               "threshold": thr, "val_memory_f1_key_band": val_f1, "baseline_run": args.baseline_run, "baseline_threshold": bthr,
+               "threshold": thr, "val": args.val, "val_memory_f1_key_band": val_f1, "baseline_run": args.baseline_run,
+               "baseline_threshold": bthr, "kept_margin": args.kept_margin, "extra": args.extra_run,
                "colour": colour.p, "colour_train_iou": colour.train_iou, "bands_m": BANDS, "splits": {}}
     for d in args.test:
         s = RgbSplit(d)
@@ -373,6 +404,7 @@ def main():
         kind = np.array([fr["kind"] for fr in s.frames])
         contrast = np.array([fr.get("ice_contrast", np.nan) for fr in s.frames], float)
         dim = np.array([is_dim(fr.get("light")) for fr in s.frames])
+        style = np.array([fr.get("style", "") for fr in s.frames])
         r["pixels_by_family"] = {f"{f} / {k}": {m: pooled(c[(fam == f) & (kind == k)]) for m, c in pc.items()}
                                  for f in np.unique(fam) for k in np.unique(kind) if ((fam == f) & (kind == k)).any()}
         if np.isfinite(contrast).any():
@@ -380,6 +412,8 @@ def main():
                                        for b, (lo, hi) in CONTRAST_BINS.items() if ((contrast >= lo) & (contrast < hi)).any()}
         if any("light" in fr for fr in s.frames):
             r["pixels_by_light"] = {b: {m: pooled(c[sel]) for m, c in pc.items()} for b, sel in (("dim", dim), ("normal", ~dim)) if sel.any()}
+        if (style != "").any():
+            r["pixels_by_style"] = {st: {m: pooled(c[style == st]) for m, c in pc.items()} for st in np.unique(style)}
 
         cm = model_maps(s, rgb, list(models))
         walk = [n for e in s.walk_episodes() for n in e]
@@ -389,6 +423,8 @@ def main():
             r["bev"] = {"tinyseg": bev_metrics(bev, "tinyseg", thr, lay), "colour": bev_metrics(bev, "colour", 0.5, lay)}
             if bthr is not None:
                 r["bev"]["round1"] = bev_metrics(bev, "round1", bthr, lay)
+            if extra:
+                r["bev"][extra[0]] = bev_metrics(bev, extra[0], extra[1], lay)
             band = np.broadcast_to(band_masks(lay)[KEY_BAND][None], bev["gt"].shape)
             ep = bev["episode"]
 
@@ -407,6 +443,8 @@ def main():
                       "none": np.zeros_like(bev["gt"]), "tinyseg_2obs": mem_ice("tinyseg", thr) & (bev["tinyseg"]["count"] >= 2)}
             if bthr is not None:
                 ice_ch["round1"] = mem_ice("round1", bthr)
+            if extra:
+                ice_ch[extra[0]] = mem_ice(extra[0], extra[1])
             r["two_obs_memory_f1_key_band"] = f1(ice_ch["tinyseg_2obs"][band], bev["gt"][band])
             dec = {k: slowdown(risk_model, bev["height"], v.astype(np.float32), bev["cmd"], bev["policy"], lay) for k, v in ice_ch.items()}
             priv = dec["privileged"]
@@ -436,8 +474,22 @@ def main():
                 vb = {"false_slowdown": {"this": false_rate("tinyseg")(allf), "baseline": false_rate("round1")(allf),
                                          "diff": fd(allf), "ci95": cf, "pass": bool(cf[1] < 0)},
                       "privileged_slowdowns_kept": {"this": kept("tinyseg")(allf), "baseline": kept("round1")(allf),
-                                                    "diff": kd(allf), "ci95": ckp, "pass": bool(ckp[0] > -0.03)},
+                                                    "diff": kd(allf), "ci95": ckp, "pass": bool(ckp[0] > -args.kept_margin)},
                       "memory_f1_vs_colour": {"diff": r["paired_memory_f1_key_band"]["diff"], "ci95": cr, "pass": bool(cr[0] > 0)}}
+            wstyle = style[bev["frame"]]
+            if (wstyle != "").any():
+                r["slowdown_by_style"] = {}
+                for st in np.unique(wstyle):
+                    idx = np.nonzero(wstyle == st)[0]
+                    e = {"frames": int(len(idx)), "episodes": int(len(np.unique(ep[idx]))), "privileged_rate": float(priv[idx].mean()),
+                         **{k: {"false_slowdown_rate": false_rate(k)(idx), "privileged_slow_recall": kept(k)(idx)} for k in others}}
+                    if bthr is not None:  # rule 4 (round 3): point estimates within each style
+                        e["pass"] = bool(e["tinyseg"]["false_slowdown_rate"] <= e["round1"]["false_slowdown_rate"]
+                                         and e["tinyseg"]["privileged_slow_recall"] >= e["round1"]["privileged_slow_recall"] - args.kept_margin)
+                    r["slowdown_by_style"][st] = e
+                if bthr is not None:
+                    vb["per_style"] = {"pass": all(e["pass"] for e in r["slowdown_by_style"].values())}
+            if bthr is not None:
                 vb["all_pass"] = all(v["pass"] for v in vb.values())
                 r["vs_baseline"] = vb
         results["splits"][Path(d).name] = r
@@ -455,25 +507,30 @@ def write_summary(path: Path, res: dict):
          + f"), colour box {res['colour']}\n"]
     if base:
         L.append(f"baseline (round 1): `{base}` at threshold {res['baseline_threshold']:.3f}\n")
+    if res.get("extra"):
+        L.append(f"also reported: `{res['extra']}` (name=run@threshold)\n")
+    margin = res.get("kept_margin", 0.03)
     for name, r in res["splits"].items():
         L.append(f"## {name} ({r['frames']} frames)\n")
         if "vs_baseline" in r:
             vb = r["vs_baseline"]
             L.append("| decision rule (this run vs round 1) | this run | round 1 | diff | 95 % CI | pass |\n|---|---:|---:|---:|---|---|")
             for k, lab in (("false_slowdown", "1. false-slowdown rate (CI upper < 0)"),
-                           ("privileged_slowdowns_kept", "2. privileged slowdowns kept (CI lower > -0.03)")):
+                           ("privileged_slowdowns_kept", f"2. privileged slowdowns kept (CI lower > -{margin:g})")):
                 x = vb[k]
                 L.append(f"| {lab} | {x['this']:.3f} | {x['baseline']:.3f} | {x['diff']:+.3f} | {x['ci95'][0]:+.3f} .. {x['ci95'][1]:+.3f} | {'yes' if x['pass'] else 'NO'} |")
             x = vb["memory_f1_vs_colour"]
             L.append(f"| 3. memory F1 at {KEY_BAND} m, this run - colour (CI lower > 0) | | | {x['diff']:+.3f} | {x['ci95'][0]:+.3f} .. {x['ci95'][1]:+.3f} | {'yes' if x['pass'] else 'NO'} |")
-            L.append(f"\nAll three: **{'pass' if vb['all_pass'] else 'fail'}**\n")
+            if "per_style" in vb:
+                L.append(f"| 4. per style: false not above round 1, kept within {margin:g} (point estimates) | | | | | {'yes' if vb['per_style']['pass'] else 'NO'} |")
+            L.append(f"\nAll rules: **{'pass' if vb['all_pass'] else 'fail'}**\n")
         L.append("| pixels | ice IoU | precision | recall |\n|---|---:|---:|---:|")
-        for m in ("tinyseg", "round1", "colour"):
+        for m in r["pixels"]:
             x = r["pixels"].get(m, {})
             if x:
                 L.append(f"| {m} | {x['ice_iou']:.3f} | {x['ice_precision']:.3f} | {x['ice_recall']:.3f} |")
         if "bev" in r:
-            ms = [m for m in ("tinyseg", "round1") if m in r["bev"]]
+            ms = [m for m in r["bev"] if m != "colour"]
             L.append("\n| BEV band (m ahead) | ice share | observed now | " + " | ".join(f"{m} F1 now | {m} F1 memory | {m} AUROC memory" for m in ms)
                      + " | colour F1 memory |")
             L.append("|---|---:|---:|" + "---:|" * (3 * len(ms) + 1))
@@ -491,17 +548,21 @@ def write_summary(path: Path, res: dict):
                 L.append(f"| {k} | {sd['rate'][k]:.3f} | {sd['false_slowdown_rate'][k]:.3f} | {sd['agreement_with_privileged'][k]:.3f} | {sd['privileged_slow_recall'][k]:.3f} |")
             pa = r["paired_slowdown_agreement"]
             L.append(f"\nAgreement, TinySeg - colour: {pa['diff']:+.3f} (95 % CI {pa['ci95'][0]:+.3f} .. {pa['ci95'][1]:+.3f})\n")
-            if r.get("slowdown_by_light"):
-                ks = [k for k in ("tinyseg", "round1", "colour") if k in sd["rate"]]
-                L.append("| light (walking frames) | frames | privileged rate | " + " | ".join(f"{k} false / kept" for k in ks) + " |")
-                L.append("|---|---:|---:|" + "---|" * len(ks))
-                for b, x in r["slowdown_by_light"].items():
-                    L.append(f"| {b} | {x['frames']} | {x['privileged_rate']:.3f} | "
-                             + " | ".join(f"{x[k]['false_slowdown_rate']:.3f} / {x[k]['privileged_slow_recall']:.3f}" for k in ks) + " |")
-                L.append("")
-        for key, title in (("pixels_by_family", "family / frame kind"), ("pixels_by_contrast", "ice_contrast (frame)"), ("pixels_by_light", "light")):
+            ks = [k for k in sd["rate"] if k not in ("privileged", "none", "tinyseg_2obs")]
+            for key, title in (("slowdown_by_style", "style"), ("slowdown_by_light", "light")):
+                if r.get(key):
+                    L.append(f"| {title} (walking frames) | frames | privileged rate | " + " | ".join(f"{k} false / kept" for k in ks)
+                             + (" | rule 4 |" if key == "slowdown_by_style" and base else " |"))
+                    L.append("|---|---:|---:|" + "---|" * len(ks) + ("---|" if key == "slowdown_by_style" and base else ""))
+                    for b, x in r[key].items():
+                        L.append(f"| {b} | {x['frames']} | {x['privileged_rate']:.3f} | "
+                                 + " | ".join(f"{x[k]['false_slowdown_rate']:.3f} / {x[k]['privileged_slow_recall']:.3f}" for k in ks)
+                                 + (f" | {'yes' if x.get('pass') else 'NO'} |" if key == "slowdown_by_style" and base else " |"))
+                    L.append("")
+        for key, title in (("pixels_by_family", "family / frame kind"), ("pixels_by_style", "style"),
+                           ("pixels_by_contrast", "ice_contrast (frame)"), ("pixels_by_light", "light")):
             if r.get(key):
-                ms = [m for m in ("tinyseg", "round1", "colour") if m in next(iter(r[key].values()))]
+                ms = list(next(iter(r[key].values())))
                 L.append(f"| pixels by {title} | frames | " + " | ".join(f"{m} IoU / P / R" for m in ms) + " |")
                 L.append("|---|---:|" + "---|" * len(ms))
                 for b, x in r[key].items():

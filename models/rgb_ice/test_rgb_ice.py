@@ -223,3 +223,22 @@ def test_count_memory_needs_two_frames():
     assert m.read(pts).tolist() == [[1, 1, 0]]  # one frame counts once per cell
     m.update(pts, np.array([[0.9, np.nan, 0.9]]), np.array([[True, False, True]]))
     assert m.read(pts).tolist() == [[2, 2, 1]]
+
+
+def test_concat_frames_matches_concatenate():
+    from .train import ConcatFrames
+
+    a, b = np.arange(5 * 2).reshape(5, 2), 100 + np.arange(3 * 2).reshape(3, 2)
+    c, ref = ConcatFrames([a, b]), np.concatenate([a, b])
+    assert len(c) == 8 and c.shape == ref.shape
+    idx = np.array([7, 0, 4, 5, 5])
+    assert np.array_equal(c[idx], ref[idx]) and np.array_equal(c[6], ref[6])
+
+
+def test_concat_bev_keeps_episodes_apart():
+    from .evaluate import concat_bev
+
+    b1 = {"gt": np.zeros((3, 2)), "episode": np.array([0, 0, 1]), "m": {"mem": np.ones((3, 2))}}
+    b2 = {"gt": np.ones((2, 2)), "episode": np.array([0, 1]), "m": {"mem": np.zeros((2, 2))}}
+    c = concat_bev([b1, {"gt": np.zeros((0, 2)), "episode": np.zeros(0, int), "m": {"mem": np.zeros((0, 2))}}, b2])
+    assert c["episode"].tolist() == [0, 0, 1, 2, 3] and c["m"]["mem"].shape == (5, 2) and c["gt"].sum() == 4

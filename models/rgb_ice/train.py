@@ -37,7 +37,33 @@ def git_hash() -> str:
     return gh()
 
 
-def load_arrays(dirs: list[str]) -> tuple[np.ndarray, np.ndarray, list[str]]:
+class ConcatFrames:
+    """Read-only concatenation of per-split memmaps along frames, indexed by an int or an int array; nothing is copied
+    until indexed (two rounds of training data are ~14 GB)."""
+
+    def __init__(self, parts: list[np.ndarray]):
+        self.parts = parts
+        self.off = np.cumsum([0] + [len(p) for p in parts])
+        self.shape = (int(self.off[-1]),) + tuple(parts[0].shape[1:])
+        self.dtype = parts[0].dtype
+
+    def __len__(self) -> int:
+        return self.shape[0]
+
+    def __getitem__(self, idx):
+        if np.isscalar(idx):
+            k = int(np.searchsorted(self.off, idx, side="right") - 1)
+            return self.parts[k][int(idx) - self.off[k]]
+        idx = np.asarray(idx, np.int64)
+        out = np.empty((len(idx),) + self.shape[1:], self.dtype)
+        which = np.searchsorted(self.off, idx, side="right") - 1
+        for k in np.unique(which):
+            sel = which == k
+            out[sel] = self.parts[k][idx[sel] - self.off[k]]
+        return out
+
+
+def load_arrays(dirs: list[str]):
     rgbs, labs, fams = [], [], []
     for d in dirs:
         s = RgbSplit(d)
@@ -47,7 +73,7 @@ def load_arrays(dirs: list[str]) -> tuple[np.ndarray, np.ndarray, list[str]]:
         fams += [fr.get("appearance", "") for fr in s.frames]
     if len(rgbs) == 1:
         return rgbs[0], labs[0], fams
-    return np.concatenate(rgbs), np.concatenate(labs), fams
+    return ConcatFrames(rgbs), ConcatFrames(labs), fams
 
 
 def to_tensor(rgb: np.ndarray, idx: np.ndarray, dev: str) -> torch.Tensor:
