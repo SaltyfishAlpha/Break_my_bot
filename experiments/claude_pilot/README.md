@@ -149,6 +149,16 @@ time, including an order's wait for an outcome).
   Sonnet 5.5 low, Haiku 5.5 low). The model cannot change during a run.
 - Key: the `ANTHROPIC_API_KEY` environment variable (set it before starting Unity; the editor inherits it), or the first line of
   `~/.anthropic/api_key`. It is never stored in the project. Without a key the run does not start and the feed says why.
+- **What it sees (camera mode, the default).** Only the Go2's own front camera: the URDF's `front_camera` link, about 0.4 m above the ground,
+  looking straight ahead, 120° wide, rendered at 640 × 360 (about 300 image tokens, JPEG) with the player's overlays switched off (ghost robot,
+  goal and path drawing, risk heat map). The picture comes back as an image block inside the `tool_result` of every `robot_observe`,
+  `robot_walk_to`, `robot_move`, `robot_stop` and `robot_wait`. The map is gone: the observation lists no obstacles and no ice, and what
+  the player painted or placed is reported as "the player changed the ground; look at the camera", without where or how much (pushes,
+  payloads, balls and drags are still reported: the robot feels them). The system prompt says so and tells it to turn the robot to look
+  elsewhere (`robot_move` with `wz`). The goal stays a coordinate and a bearing. The HUD shows the last picture the model was shown
+  (WHAT CLAUDE SEES, in the CLAUDE · LIVE card). `VISION: MAP` on the AI PILOT card switches to the old privileged lists (obstacles and
+  ice within 8 m, no picture): use it to compare the two. Not available through MCP: the Unity MCP bridge returns JSON only, so Claude
+  Code still works from the map.
 - The request: raw HTTP with `UnityWebRequest` (the official C# SDK does not target Unity's runtime), `anthropic-version: 2026-10-21`,
   streaming, adaptive thinking, `output_config.effort`, a top-level `cache_control`, tools with `eager_input_streaming` (a cut-off
   input is reported back as `INVALID_JSON`, never run), no forced `tool_choice` (not accepted by Opus 5.5), and the server-side refusal

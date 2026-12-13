@@ -180,7 +180,7 @@ namespace BMB.Tests
             StringAssert.Contains(" m · ", root.Q<Label>("pilot-goal").text);
             StringAssert.EndsWith(" s", root.Q<Label>("pilot-time").text);
             var buttons = root.Q("pilot-buttons").Query<Button>().ToList();
-            Assert.AreEqual(5, buttons.Count, "take control, veto, guard, run Claude API, model preset");
+            Assert.AreEqual(6, buttons.Count, "take control, veto, guard, run Claude API, model preset, vision");
             Assert.IsTrue(buttons[1].ClassListContains("on"), "veto on by default");
 
             pilot.Guard = false;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
+using UnityEngine;
 
 namespace BMB
 {
@@ -93,6 +94,33 @@ namespace BMB
         long callStart = -1;
 
         public IReadOnlyList<ThoughtEntry> Entries => entries;
+
+        /// <summary>The last picture the model was shown (camera mode), decoded for the HUD, and a counter that moves with it.</summary>
+        public Texture2D View { get; private set; }
+        public int ViewVersion { get; private set; }
+        public string ViewCaption { get; private set; } = "";
+
+        public void SetView(byte[] jpeg, string caption)
+        {
+            if (jpeg == null || jpeg.Length == 0)
+                return;
+            View ??= new Texture2D(2, 2, TextureFormat.RGB24, false) { hideFlags = HideFlags.DontSave };
+            if (!ImageConversion.LoadImage(View, jpeg))
+                return;
+            ViewCaption = caption ?? "";
+            ViewVersion++;
+            Version++;
+        }
+
+        public void ClearView()
+        {
+            if (View != null)
+                UnityEngine.Object.DestroyImmediate(View);
+            View = null;
+            ViewCaption = "";
+            ViewVersion++;
+            Version++;
+        }
         /// <summary>Bumped on every change; the HUD redraws when it moves.</summary>
         public int Version { get; private set; }
         public LiveState State { get; private set; } = LiveState.Idle;
@@ -131,6 +159,7 @@ namespace BMB
             LastToolSeconds = -1f;
             LastOutputTokens = 0;
             turnStart = callStart = -1;
+            ClearView();
             SetState(LiveState.Idle);
             Touch();
         }

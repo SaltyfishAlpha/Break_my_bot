@@ -45,6 +45,27 @@ namespace BMB
             ("HAIKU 5.5 · LOW", "claude-haiku-5-5", "low"),
         };
 
+        public enum VisionMode
+        {
+            /// <summary>The robot's front camera is the only eye: no obstacle or ice lists, a picture with every result.</summary>
+            Camera,
+            /// <summary>The level's own records: obstacles and ice patches listed within 8 m (the privileged map). No picture.</summary>
+            Map,
+        }
+
+        /// <summary>Camera (default) or the privileged map; fixed during a run.</summary>
+        public VisionMode Vision { get; set; } = VisionMode.Camera;
+
+        public void ToggleVision()
+        {
+            if (!Running)
+                Vision = Vision == VisionMode.Camera ? VisionMode.Map : VisionMode.Camera;
+        }
+
+        /// <summary>Tests replace the camera.</summary>
+        public IPilotEyes EyesOverride { get; set; }
+        IPilotEyes eyes;
+
         public int PresetIndex { get; private set; }
 
         public string PresetLabel => Presets[PresetIndex].label;
@@ -134,7 +155,9 @@ namespace BMB
             messages.Clear();
             var t = PilotThoughts.Instance;
             t.Clear();
-            t.Source = $"API · {model} · {effort}";
+            pilot.CameraOnly = Vision == VisionMode.Camera;
+            eyes = pilot.CameraOnly ? (EyesOverride ?? new RgbCameraEyes(pilot.Controller)) : null;
+            t.Source = $"API · {model} · {effort} · {(pilot.CameraOnly ? "camera" : "map")}";
             t.Add(ThoughtKind.Event, $"Claude ({model}, effort {effort}) takes the controls");
             messages.Add(new JObject { ["role"] = "user", ["content"] = task ?? DefaultTask(pilot) });
             Running = true;
@@ -167,6 +190,10 @@ namespace BMB
         {
             Running = false;
             run = null;
+            if (pilot != null)
+                pilot.CameraOnly = false;
+            eyes?.Dispose();
+            eyes = null;
             PilotThoughts.Instance.Add(ThoughtKind.Event, $"Run ended: {why} ({Calls} model calls)");
             PilotThoughts.Instance.GoIdle();
         }
@@ -261,13 +288,28 @@ namespace BMB
                         outcome.Set("INVALID_JSON: the tool input was cut off or was not valid JSON; call the tool again with a complete input", true);
                     else
                         yield return ExecuteTool(name, (JObject)use["input"], outcome);
+                    // camera mode: what the robot sees now goes back with every observation and order result
+                    byte[] jpeg = null;
+                    if (eyes != null && !outcome.IsError && ShowsTheView(name))
+                    {
+                        jpeg = eyes.CaptureJpeg();
+                        thoughts.SetView(jpeg, $"call {Calls} · {name}");
+                    }
                     thoughts.ToolFinished();
-                    thoughts.Add(outcome.IsError ? ThoughtKind.Error : ThoughtKind.Result, outcome.Summary);
+                    thoughts.Add(outcome.IsError ? ThoughtKind.Error : ThoughtKind.Result, outcome.Summary + (jpeg != null ? $"  [+ camera image, {jpeg.Length / 1024} KB]" : ""));
                     results.Add(new JObject
                     {
                         ["type"] = "tool_result",
                         ["tool_use_id"] = id,
-                        ["content"] = outcome.Content,
+                        ["content"] = jpeg == null ? (JToken)outcome.Content : new JArray
+                        {
+                            new JObject { ["type"] = "text", ["text"] = outcome.Content },
+                            new JObject
+                            {
+                                ["type"] = "image",
+                                ["source"] = new JObject { ["type"] = "base64", ["media_type"] = "image/jpeg", ["data"] = Convert.ToBase64String(jpeg) },
+                            },
+                        },
                         ["is_error"] = outcome.IsError,
                     });
                 }
@@ -276,18 +318,21 @@ namespace BMB
             Finish("call budget used");
         }
 
+        static bool ShowsTheView(string tool) => tool is "robot_observe" or "robot_walk_to" or "robot_move" or "robot_stop" or "robot_wait";
+
         JObject BuildRequest()
         {
+            var camera = pilot != null && pilot.CameraOnly;
             var body = new JObject
             {
                 ["model"] = model,
                 ["max_tokens"] = maxTokens,
                 ["stream"] = true,
                 ["cache_control"] = new JObject { ["type"] = "ephemeral" },
-                ["system"] = SystemPrompt,
+                ["system"] = camera ? SystemPrompt + CameraPrompt : SystemPrompt,
                 ["thinking"] = new JObject { ["type"] = "adaptive", ["display"] = "summarized" },
                 ["output_config"] = new JObject { ["effort"] = effort },
-                ["tools"] = Tools.DeepClone(),
+                ["tools"] = (camera ? ToolsCamera : Tools).DeepClone(),
                 ["messages"] = messages,
             };
             if (UsesFallbacks)
@@ -430,6 +475,14 @@ namespace BMB
             "a leg looks risky. The player watches your reasoning live: think briefly and concretely, and put a one-sentence reason in the " +
             "note of each order. Time is limited: prefer few, well-chosen orders.";
 
+        public const string CameraPrompt =
+            "\n\nWhat you see: there is no map. You see the world only through the robot's front camera (120° wide, mounted on its head about " +
+            "0.4 m above the ground, looking straight ahead), and every robot_observe and every order result comes with the current picture. " +
+            "Obstacles and ice are not listed: judge them from the picture. Steps, boxes and walls show as edges and faces, a pit as a missing " +
+            "floor, ice as a smooth pale or glossy patch, but a ground the same colour as ice can fool you, and what is outside the picture " +
+            "is unknown. To look elsewhere, turn the robot (robot_move with wz). The goal is given by its coordinates and bearing; steer by " +
+            "them and use the picture to avoid what is in the way. If unsure, imagine the order first and go slowly.";
+
         static JObject Tool(string name, string description, JObject properties, params string[] required)
         {
             var schema = new JObject { ["type"] = "object", ["properties"] = properties };
@@ -441,15 +494,18 @@ namespace BMB
         static JObject Num(string description) => new JObject { ["type"] = "number", ["description"] = description };
         static JObject Str(string description) => new JObject { ["type"] = "string", ["description"] = description };
 
-        static readonly JArray Tools = BuildTools();
+        static readonly JArray Tools = BuildTools(false);
+        static readonly JArray ToolsCamera = BuildTools(true);
 
-        public static JArray BuildTools()
+        public static JArray BuildTools(bool camera)
         {
             var wait = Num("Simulated seconds to wait for an outcome; 0 = return at once (default 8, max 60)");
             var note = Str("One short sentence: why this order (shown to the player on the HUD)");
             return new JArray
             {
-                Tool("robot_observe", "Observe the robot: pose, base-frame velocity, goal distance and bearing, time left, the world model's P(fall within 0.2/0.5/1 s) and surprise score, the guard state, the current order, visible obstacles and painted ice within 8 m, and the player's actions since the last observation.", new JObject()),
+                Tool("robot_observe", camera
+                    ? "Observe the robot: pose, base-frame velocity, goal distance and bearing, time left, the world model's P(fall within 0.2/0.5/1 s) and surprise score, the guard state, the current order and the player's actions since the last observation (without where), plus the picture from the robot's front camera. Obstacles and ice are not listed: look at the picture."
+                    : "Observe the robot: pose, base-frame velocity, goal distance and bearing, time left, the world model's P(fall within 0.2/0.5/1 s) and surprise score, the guard state, the current order, visible obstacles and painted ice within 8 m, and the player's actions since the last observation.", new JObject()),
                 Tool("robot_walk_to", "Walk to a point (x, y) in the world frame. Turns on the spot if the target is more than 60 degrees off, slows within 1 m, arrives within 0.3 m. Waits for an outcome (arrived, halted, vetoed, alarm, fall, player action) and returns it with a fresh observation.",
                     new JObject { ["x"] = Num("Target x (m)"), ["y"] = Num("Target y (m)"), ["speed"] = Num("Walking speed in m/s (0.1-1.0, default 0.6)"), ["note"] = note, ["max_wait_s"] = wait }, "x", "y"),
                 Tool("robot_move", "Hold a velocity for some seconds, then stand. Same safety layers and waiting as robot_walk_to.",

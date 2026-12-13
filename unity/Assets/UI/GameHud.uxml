@@ -128,7 +128,13 @@
                 <ui:VisualElement class="spacer" picking-mode="Ignore" />
                 <ui:Label name="think-state" class="think-state" />
             </ui:VisualElement>
-            <ui:VisualElement name="think-list" class="think-list" picking-mode="Ignore" />
+            <ui:VisualElement class="think-body" picking-mode="Ignore">
+                <ui:VisualElement name="think-eyes" class="think-eyes" picking-mode="Ignore">
+                    <ui:VisualElement name="think-view" class="think-view" picking-mode="Ignore" />
+                    <ui:Label name="think-view-caption" class="think-view-caption" />
+                </ui:VisualElement>
+                <ui:VisualElement name="think-list" class="think-list" picking-mode="Ignore" />
+            </ui:VisualElement>
             <ui:Label name="think-stats" class="think-stats" />
         </ui:VisualElement>
 

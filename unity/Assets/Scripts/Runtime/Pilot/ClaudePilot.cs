@@ -107,6 +107,11 @@ namespace BMB
         WorldModelDreamer lookDreamer;
         int lookOrderId;
         public bool Engaged { get; private set; }
+        /// <summary>
+        /// The pilot works from the robot's camera, not the level's records: the observation lists no obstacles or ice, and what the
+        /// player painted or placed is reported without where or how much. Set by the in-game agent in camera mode.
+        /// </summary>
+        public bool CameraOnly { get; set; }
         /// <summary>The current order, or the last one (check <see cref="PilotOrder.Running"/>); null before the first.</summary>
         public PilotOrder Order { get; private set; }
         /// <summary>Goal the pilot is trying to reach (Isaac world x, y), set by the challenge; null = none.</summary>
@@ -424,7 +429,7 @@ namespace BMB
         {
             if (!Engaged || Ignored(e.Type))
                 return;
-            Raise("disturbed", $"{e.Type}: {PilotToolbox.PilotDetail(e)}");
+            Raise("disturbed", $"{e.Type}: {PilotToolbox.PilotDetail(e, CameraOnly)}");
         }
 
         /// <summary>Something worth a new decision happened.</summary>

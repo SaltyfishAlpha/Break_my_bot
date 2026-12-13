@@ -58,7 +58,7 @@ namespace BMB
         {
             if (e.Type == "pilot")
                 return;
-            pending.Add(new PilotEvent { time_s = R((float)e.Time), type = e.Type, detail = PilotDetail(e) });
+            pending.Add(new PilotEvent { time_s = R((float)e.Time), type = e.Type, detail = PilotDetail(e, pilot.CameraOnly) });
             if (pending.Count > MaxPendingEvents)
                 pending.RemoveAt(0);
         }
@@ -67,8 +67,12 @@ namespace BMB
         /// What the pilot is told about a logged event. Placing a hidden pit or breakable ice is a trap: the pilot learns
         /// that one was set, not where (the robot's height scan cannot see it either). Everything else is passed on.
         /// </summary>
-        public static string PilotDetail(DisturbanceEvent e)
+        public static string PilotDetail(DisturbanceEvent e, bool cameraOnly = false)
         {
+            // Camera only: the records of what the player painted or placed carry positions and values the robot could only see
+            // through its camera. Pushes, payloads, balls and drags stay: the robot feels those.
+            if (cameraOnly && e.Type is "friction" or "obstacle" or "deceptive")
+                return "the player changed the ground; look at the camera";
             if (e.Type == "deceptive" && e.Detail != null && (e.Detail.StartsWith("hidden pit") || e.Detail.StartsWith("breakable ice")))
                 return "the player set a hidden trap somewhere";
             return e.Detail;
@@ -361,14 +365,14 @@ namespace BMB
 
             obs.order = OrderInfo(pose);
             var zones = c.Zones;
-            if (zones != null)
+            if (zones != null && !pilot.CameraOnly)
             {
                 obs.ground_mu = R(zones.GlobalMu);
                 obs.ice = zones.SamplePatches(body.BasePosition, SenseRadius, IceMu)
                     .Select(p => Ice(p, pose)).OrderBy(i => i.distance).ToArray();
             }
             var level = pilot.Manager != null ? pilot.Manager.Level : null;
-            if (level != null)
+            if (level != null && !pilot.CameraOnly)
                 obs.obstacles = Obstacles(level, body.BasePosition, pose);
             obs.events = pending.ToArray();
             if (drainEvents)

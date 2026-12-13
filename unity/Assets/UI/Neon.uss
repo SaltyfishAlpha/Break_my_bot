@@ -961,8 +961,8 @@ Button.btn .neon-icon {
     position: absolute;
     top: 108px;
     left: 50%;
-    margin-left: -330px;
-    width: 660px;
+    margin-left: -420px;
+    width: 840px;
     padding: 10px 14px;
     display: none;
 }
@@ -980,7 +980,35 @@ Button.btn .neon-icon {
 .think-state.streaming { color: #08131A; background-color: var(--accent); -unity-font-style: bold; }
 .think-state.acting { color: #1A1203; background-color: var(--amber); -unity-font-style: bold; }
 
-.think-list { margin-top: 6px; }
+.think-body {
+    flex-direction: row;
+    align-items: flex-start;
+    margin-top: 6px;
+}
+
+.think-eyes {
+    width: 256px;
+    min-width: 256px;
+    margin-right: 14px;
+    display: none;
+}
+
+.think-view {
+    width: 256px;
+    height: 144px;
+    border-radius: 8px;
+    background-color: rgba(0, 0, 0, 0.35);
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.think-view-caption {
+    margin-top: 3px;
+    font-size: 9px;
+    letter-spacing: 1.5px;
+    color: var(--dim);
+}
+
+.think-list { flex-grow: 1; flex-shrink: 1; }
 
 .think-row {
     flex-direction: row;

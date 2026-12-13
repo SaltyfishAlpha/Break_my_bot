@@ -34,8 +34,9 @@ namespace BMB
 
         public Camera Cam { get; private set; }
         public RgbIceSpec Spec { get; private set; }
-        public int Width => Spec.Camera.Width;
-        public int Height => Spec.Camera.Height;
+        int width, height;
+        public int Width => width;
+        public int Height => height;
 
         RenderTexture target;
         Texture2D readback;
@@ -43,7 +44,8 @@ namespace BMB
         float resolution;
 
         /// <summary>Adds the camera under the robot's <c>front_camera</c> link (no extra offset: the link is the mount).</summary>
-        public static RgbCamera Attach(Transform robot, RobotInterface itf)
+        /// <param name="width">Image size; 0 = the yaml's (320 × 180, what the ice model was trained on). The field of view is the yaml's either way: use the same aspect.</param>
+        public static RgbCamera Attach(Transform robot, RobotInterface itf, int width = 0, int height = 0)
         {
             var mount = FindDeep(robot, MountName) ?? throw new System.InvalidOperationException($"{robot.name} has no {MountName} link");
             var go = new GameObject("RgbCamera") { hideFlags = HideFlags.DontSave };
@@ -51,7 +53,7 @@ namespace BMB
             go.transform.localPosition = Vector3.zero;
             go.transform.localRotation = Quaternion.identity;
             var rgb = go.AddComponent<RgbCamera>();
-            rgb.Init(itf);
+            rgb.Init(itf, width, height);
             return rgb;
         }
 
@@ -68,9 +70,11 @@ namespace BMB
             return null;
         }
 
-        void Init(RobotInterface itf)
+        void Init(RobotInterface itf, int w, int h)
         {
             Spec = itf.RgbIce ?? throw new System.InvalidOperationException("robot_interface.yaml has no rgb_ice section");
+            width = w > 0 ? w : Spec.Camera.Width;
+            height = h > 0 ? h : Spec.Camera.Height;
             window = itf.TerrainRisk.Window;
             resolution = itf.TerrainRisk.Resolution;
             var c = Spec.Camera;
@@ -82,10 +86,10 @@ namespace BMB
             Cam.cullingMask = ~(LayerBit(FrictionZones.DebugOverlayLayer) | LayerBit("UI"));
             Cam.clearFlags = CameraClearFlags.SolidColor;
             Cam.backgroundColor = new Color(0.6f, 0.75f, 0.95f);
-            target = new RenderTexture(c.Width, c.Height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "RgbCamera", hideFlags = HideFlags.DontSave };
+            target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "RgbCamera", hideFlags = HideFlags.DontSave };
             target.Create();
             Cam.targetTexture = target;
-            readback = new Texture2D(c.Width, c.Height, TextureFormat.RGB24, false, false) { hideFlags = HideFlags.DontSave };
+            readback = new Texture2D(width, height, TextureFormat.RGB24, false, false) { hideFlags = HideFlags.DontSave };
         }
 
         static int LayerBit(string layer)
@@ -97,6 +101,24 @@ namespace BMB
         /// <summary>Renders and returns the image: rows top first, RGB, 8 bit (W · H · 3 bytes).</summary>
         public byte[] Capture()
         {
+            RenderAndRead(null);
+            var raw = readback.GetRawTextureData<byte>();
+            var rowBytes = Width * 3;
+            var image = new byte[rowBytes * Height];
+            for (var r = 0; r < Height; r++)
+                NativeArray<byte>.Copy(raw, (Height - 1 - r) * rowBytes, image, r * rowBytes, rowBytes);  // flip: texture row 0 is the bottom
+            return image;
+        }
+
+        /// <summary>Renders and returns the image as a JPEG (upright), for a model that reads pictures. <paramref name="alsoHide"/> renderers are off for the shot.</summary>
+        public byte[] CaptureJpeg(int quality = 80, IList<Renderer> alsoHide = null)
+        {
+            RenderAndRead(alsoHide);
+            return readback.EncodeToJPG(quality);
+        }
+
+        void RenderAndRead(IList<Renderer> alsoHide)
+        {
             var hidden = new List<(Renderer, bool)>();
             foreach (var r in HiddenOnCapture)
                 if (r != null)
@@ -104,6 +126,13 @@ namespace BMB
                     hidden.Add((r, r.enabled));
                     r.enabled = false;
                 }
+            if (alsoHide != null)
+                foreach (var r in alsoHide)
+                    if (r != null)
+                    {
+                        hidden.Add((r, r.enabled));
+                        r.enabled = false;
+                    }
             Cam.Render();
             foreach (var (r, on) in hidden)
                 r.enabled = on;
@@ -111,12 +140,6 @@ namespace BMB
             RenderTexture.active = target;
             readback.ReadPixels(new Rect(0, 0, Width, Height), 0, 0, false);
             RenderTexture.active = previous;
-            var raw = readback.GetRawTextureData<byte>();
-            var rowBytes = Width * 3;
-            var image = new byte[rowBytes * Height];
-            for (var r = 0; r < Height; r++)
-                NativeArray<byte>.Copy(raw, (Height - 1 - r) * rowBytes, image, r * rowBytes, rowBytes);  // flip: texture row 0 is the bottom
-            return image;
         }
 
         /// <summary>The camera frame in the Isaac world frame: position and (w, x, y, z).</summary>

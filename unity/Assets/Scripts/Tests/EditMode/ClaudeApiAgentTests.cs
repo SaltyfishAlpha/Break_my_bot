@@ -158,7 +158,33 @@ namespace BMB.Tests
 
         // --- the loop -------------------------------------------------------------------------------------------
 
-        ClaudeApiAgent MakeAgent(ScriptedTransport transport, out ClaudePilot pilot)
+        sealed class StubEyes : IPilotEyes
+        {
+            public int Shots;
+            public readonly byte[] Jpeg;
+
+            public StubEyes()
+            {
+                var tex = new Texture2D(8, 8, TextureFormat.RGB24, false);
+                for (var y = 0; y < 8; y++)
+                    for (var x = 0; x < 8; x++)
+                        tex.SetPixel(x, y, new Color(x / 8f, y / 8f, 0.5f));
+                tex.Apply();
+                Jpeg = tex.EncodeToJPG(90);
+                UnityEngine.Object.DestroyImmediate(tex);
+            }
+
+            public byte[] CaptureJpeg()
+            {
+                Shots++;
+                return Jpeg;
+            }
+
+            public void Dispose() { }
+        }
+
+        ClaudeApiAgent MakeAgent(ScriptedTransport transport, out ClaudePilot pilot,
+                                 ClaudeApiAgent.VisionMode vision = ClaudeApiAgent.VisionMode.Map, IPilotEyes eyes = null)
         {
             world = HeadlessWorld.Create();
             var robot = world.AddRobot("v2", Vector3.zero, worldModel: true);
@@ -172,6 +198,8 @@ namespace BMB.Tests
             world.Run(1f);
             var agent = go.AddComponent<ClaudeApiAgent>();
             agent.TransportOverride = transport;
+            agent.Vision = vision;
+            agent.EyesOverride = eyes;
             return agent;
         }
 
@@ -332,6 +360,120 @@ namespace BMB.Tests
             finally
             {
                 Environment.SetEnvironmentVariable("ANTHROPIC_API_KEY", saved);
+            }
+        }
+
+        // --- camera mode -----------------------------------------------------------------------------------------
+
+        [Test]
+        public void In_camera_mode_every_observation_and_order_result_carries_the_picture_and_the_prompt_says_there_is_no_map()
+        {
+            var eyes = new StubEyes();
+            var t = new ScriptedTransport()
+                .Reply(ThinkingTextAndTool("robot_observe", new[] { "{}" }))
+                .Reply(ThinkingTextAndTool("robot_walk_to", new[] { "{\"x\": 1.5, \"y\": 0, \"max_wait_s\": 0}" }))
+                .Reply(ThinkingTextAndTool("robot_imagine", new[] { "{\"x\": 2, \"y\": 0}" }))
+                .Reply(TextOnly("Done."));
+            var agent = MakeAgent(t, out var pilot, ClaudeApiAgent.VisionMode.Camera, eyes);
+            PilotThoughts.Instance.Clear();
+
+            Drive(agent.BeginByHand("go"));
+
+            StringAssert.Contains("there is no map", (string)t.Requests[0]["system"]);
+            var observe = ((JArray)t.Requests[0]["tools"]).First(x => (string)x["name"] == "robot_observe");
+            StringAssert.Contains("front camera", (string)observe["description"]);
+            Assert.IsTrue(JToken.DeepEquals(t.Requests[0]["tools"], t.Requests[3]["tools"]), "tools stay fixed within a run");
+
+            // turn 2 carries the observe result: a text block (the observation) and an image block (the JPEG)
+            var observeResult = (JObject)((JArray)((JArray)t.Requests[1]["messages"])[2]["content"])[0];
+            var blocks = (JArray)observeResult["content"];
+            Assert.AreEqual("text", (string)blocks[0]["type"]);
+            Assert.AreEqual("image", (string)blocks[1]["type"]);
+            Assert.AreEqual("base64", (string)blocks[1]["source"]["type"]);
+            Assert.AreEqual("image/jpeg", (string)blocks[1]["source"]["media_type"]);
+            CollectionAssert.AreEqual(eyes.Jpeg, Convert.FromBase64String((string)blocks[1]["source"]["data"]));
+            var observation = JObject.Parse((string)blocks[0]["text"]);
+            Assert.AreEqual(0, ((JArray)observation["obstacles"]).Count, "no obstacle list in camera mode");
+            Assert.AreEqual(0, ((JArray)observation["ice"]).Count, "no ice list in camera mode");
+
+            // an order result has the picture too; imagine and challenge answers do not
+            var orderResult = (JObject)((JArray)((JArray)t.Requests[2]["messages"])[4]["content"])[0];
+            Assert.IsInstanceOf<JArray>(orderResult["content"]);
+            var imagineResult = (JObject)((JArray)((JArray)t.Requests[3]["messages"])[6]["content"])[0];
+            Assert.AreEqual(JTokenType.String, imagineResult["content"].Type);
+            Assert.AreEqual(2, eyes.Shots);
+
+            // the HUD shows what the model was shown, and the pilot is back to the normal observation afterwards
+            Assert.NotNull(PilotThoughts.Instance.View);
+            Assert.Greater(PilotThoughts.Instance.ViewVersion, 0);
+            Assert.IsFalse(pilot.CameraOnly);
+        }
+
+        [Test]
+        public void Camera_only_pilot_gets_no_map_and_no_positions_of_what_the_player_changed()
+        {
+            world = HeadlessWorld.Create(flatGround: false);
+            var level = world.AddLevelGround(new Vector2(20f, 20f));
+            var robot = world.AddRobot("v2", Vector3.zero, worldModel: true);
+            var manager = world.AddDisturbances(robot, level: level);
+            var go = world.Add(new GameObject("Pilot"));
+            var pilot = go.AddComponent<ClaudePilot>();
+            pilot.Configure(robot, manager);
+            world.Run(0.5f);
+            pilot.Engage();
+            manager.PlaceObstacle(new GroundFeature { type = GroundFeatureType.Box, size = new Vector2(1f, 1f), height = 0.1f }, new Vector3(-1f, 0f, 3f));
+            manager.PaintFriction(new Vector3(1f, 0f, -3f), 1f, 0.1f);
+
+            var mapObs = pilot.Toolbox.Observe(false);
+            Assert.IsNotEmpty(mapObs.obstacles, "the map observation lists them");
+            Assert.IsNotEmpty(mapObs.ice);
+
+            pilot.CameraOnly = true;
+            manager.PlaceObstacle(new GroundFeature { type = GroundFeatureType.Box, size = new Vector2(1f, 1f), height = 0.1f }, new Vector3(-2f, 0f, 5f));
+            manager.PaintFriction(new Vector3(2f, 0f, -4f), 1f, 0.05f);
+            world.Run(0.1f);
+            var obs = pilot.Toolbox.Observe();
+            Assert.IsEmpty(obs.obstacles);
+            Assert.IsEmpty(obs.ice);
+            var changes = obs.events.Where(e => (e.type == "obstacle" || e.type == "friction") && e.detail.Contains("look at the camera")).ToArray();
+            Assert.AreEqual(2, changes.Length, "the two changes made in camera mode are reported without where or how much");
+            foreach (var e in changes)
+            {
+                StringAssert.DoesNotContain("0.05", e.detail);
+                StringAssert.DoesNotContain("(", e.detail, "no positions");
+            }
+            // what the robot feels is still reported
+            manager.Push(new Vector2(0.5f, 0f));
+            Assert.IsTrue(pilot.Toolbox.Observe().events.Any(e => e.type == "push" && e.detail.Contains("dv=")));
+        }
+
+        [Test]
+        public void The_pilots_camera_renders_the_requested_size_as_an_upright_jpeg()
+        {
+            var itf = RobotInterface.Load();
+            var robot = new GameObject("robot") { hideFlags = HideFlags.HideAndDontSave };
+            try
+            {
+                var baseGo = new GameObject("base");
+                baseGo.transform.SetParent(robot.transform, false);
+                baseGo.transform.position = new Vector3(0f, 0.4f, 0f);
+                var mount = new GameObject(RgbCamera.MountName);
+                mount.transform.SetParent(baseGo.transform, false);
+                var cam = RgbCamera.Attach(robot.transform, itf, RgbCameraEyes.Width, RgbCameraEyes.Height);
+                var jpeg = cam.CaptureJpeg(80);
+                Assert.Greater(jpeg.Length, 500);
+                Assert.AreEqual(0xFF, jpeg[0]);
+                Assert.AreEqual(0xD8, jpeg[1], "JPEG start marker");
+                var tex = new Texture2D(2, 2);
+                Assert.IsTrue(tex.LoadImage(jpeg));
+                Assert.AreEqual(640, tex.width);
+                Assert.AreEqual(360, tex.height);
+                UnityEngine.Object.DestroyImmediate(tex);
+                Assert.AreEqual(320, RgbCamera.Attach(robot.transform, itf).Width, "the default stays the model's 320 × 180");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(robot);
             }
         }
     }

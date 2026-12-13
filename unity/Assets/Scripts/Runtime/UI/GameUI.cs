@@ -480,13 +480,14 @@ namespace BMB
 
         VisualElement pilotCard, pilotProgress;
         Label pilotMode, pilotFlag, pilotOrder, pilotNote, pilotGoal, pilotTime, pilotTimeName, pilotScore;
-        Button pilotTake, pilotVeto, pilotGuard, pilotApi, pilotModel;
+        Button pilotTake, pilotVeto, pilotGuard, pilotApi, pilotModel, pilotVision;
 
         // --- Claude live thoughts ------------------------------------------------------------------------------------
 
         const int ThoughtRows = 8;
-        VisualElement thinkCard, thinkList;
-        Label thinkState, thinkStats;
+        VisualElement thinkCard, thinkList, thinkEyes, thinkView;
+        Label thinkState, thinkStats, thinkViewCaption;
+        int thinkViewVersion = -1;
         Label[] thinkTags, thinkTexts;
         VisualElement[] thinkRows;
         int thinkVersion = -1;
@@ -500,6 +501,10 @@ namespace BMB
             thinkState = root.Q<Label>("think-state");
             thinkStats = root.Q<Label>("think-stats");
             thinkList = root.Q("think-list");
+            thinkEyes = root.Q("think-eyes");
+            thinkView = root.Q("think-view");
+            thinkViewCaption = root.Q<Label>("think-view-caption");
+            thinkViewVersion = -1;
             thinkList.Clear();
             thinkRows = new VisualElement[ThoughtRows];
             thinkTags = new Label[ThoughtRows];
@@ -567,6 +572,15 @@ namespace BMB
                 }
             }
 
+            if (thinkViewVersion != t.ViewVersion)
+            {
+                thinkViewVersion = t.ViewVersion;
+                var has = t.View != null;
+                thinkEyes.style.display = has ? DisplayStyle.Flex : DisplayStyle.None;
+                thinkView.style.backgroundImage = has ? new StyleBackground(Background.FromTexture2D(t.View)) : new StyleBackground(StyleKeyword.None);
+                thinkViewCaption.text = has ? $"WHAT CLAUDE SEES · {t.ViewCaption.ToUpperInvariant()}" : "";
+            }
+
             var state = t.State;
             thinkState.text = state switch
             {
@@ -630,12 +644,14 @@ namespace BMB
                     agent.StartRun();
             }) { text = "RUN CLAUDE API" };
             pilotModel = new Button(() => ClaudeApiAgent.For(pilot).CyclePreset());
-            foreach (var b in new[] { pilotTake, pilotVeto, pilotGuard, pilotApi, pilotModel })
+            pilotVision = new Button(() => ClaudeApiAgent.For(pilot).ToggleVision());
+            foreach (var b in new[] { pilotTake, pilotVeto, pilotGuard, pilotApi, pilotModel, pilotVision })
             {
                 b.AddToClassList("seg");
                 buttons.Add(b);
             }
             Tip(pilotApi, "Route B: Claude flies the robot from inside the game over the Messages API (no MCP), and its reasoning streams into the CLAUDE · LIVE card. Needs ANTHROPIC_API_KEY");
+            Tip(pilotVision, "What the in-game agent sees. CAMERA: only the Go2's front camera, no obstacle or ice lists (it has to read the picture; turn the robot to look around). MAP: the level's own records, listed within 8 m, no picture");
             Tip(pilotModel, "Model and effort of the in-game agent. Lower effort and smaller models answer faster; Opus 5.5 is the default");
             Tip(pilotTake, "Take the robot back from the AI pilot, or hand it over (P)");
             Tip(pilotVeto, "World-model veto: reject orders, and stop running ones, that are imagined to end in a fall");
@@ -733,6 +749,8 @@ namespace BMB
                 pilotApi.EnableInClassList("on", running);
                 pilotModel.text = agent != null ? agent.PresetLabel : ClaudeApiAgent.Presets[0].label;
                 pilotModel.SetEnabled(!running);
+                pilotVision.text = agent != null && agent.Vision == ClaudeApiAgent.VisionMode.Map ? "VISION: MAP" : "VISION: CAMERA";
+                pilotVision.SetEnabled(!running);
             }
             if (pilotTake != null)
             {
