@@ -22,6 +22,57 @@ https://github.com/user-attachments/assets/cff5eae3-51f2-4926-a7ff-1a1f90c5bcb5
 > Status (2026-12-13): the Isaac Lab and Unity sides are built and evaluated; what remains is the report. Everything
 > runs in simulation; there is no hardware deployment.
 
+## Demo clips
+
+These are short loops recorded in Unity with the game's own HUD, about 10 s each. They are frame captures; the model
+outputs on screen are not edited.
+
+**1. World model: surprise.** The robot is shoved, then walks onto ice (μ 0.05).
+- The spike detector fires on the push (SURPRISE · SPIKE).
+- CUSUM fires on the ice (SURPRISE · CUSUM).
+- On the right is the HUD's WORLD MODEL card with the standardized surprisal trace.
+
+![World-model surprise alarms: a push, then ice](docs/media/wm_surprise.gif)
+
+**2. World model: foresight.** The translucent ghost is the world model's rollout imagined 1 s ahead, with the policy
+in the loop.
+- The robot walks at 0.75 m/s towards a 40 cm pit (hard mode).
+- At the edge the ghost turns red and FALL RISK (within 0.5 s / 1 s) reaches about 56 % / 81 %. Then the robot falls in.
+- Nothing acts on the prediction here. The pilot's veto uses the same fall head on imagined orders.
+
+![The world model's ghost and fall risk before a fall into a pit](docs/media/wm_foresight.gif)
+
+**3. Terrain risk.** First the whole-level danger map from the terrain-risk CNN (height plus the level's ice map).
+Then the forward risk map in front of the walking robot (RISK: ICE MAP). Near the box and the pit, the risk hold
+switches the v2 policy to the cautious gait (the CAUTIOUS pill).
+
+![Terrain-risk danger map and forward risk map](docs/media/terrain_risk.gif)
+
+**4. The game.** The player throws two balls, adds a payload, then pushes the robot.
+- Every tool goes through one manager that clamps it to the policy's training ranges. Here the 4 kg payload request
+  became 3 kg; hard mode widens the ranges.
+- Each shock shows up in the surprisal trace.
+
+![Player disturbances: balls, payload, push](docs/media/game_disturbances.gif)
+
+**5. Claude as pilot (route B).** Claude Haiku 5.5 (low effort) drives level 7 (Gauntlet+) through the in-game API
+agent, with MAP vision (the level's own list of hazards).
+- Its reasoning streams into the CLAUDE · LIVE card (top). Each order is imagined by the world model before it runs.
+- A scripted payload and push hit the robot on the way. The push triggers a surprise alarm, and the guard caps the
+  speed at 0.3 m/s for 2 s.
+- It reached the goal in 32 s of simulated time, with 7 model calls and no falls.
+- The overview below is a fixed camera. The clip plays 3× faster than recorded, and the round is turn-based: the world
+  is paused while the model thinks.
+- The card's translucent background was flattened to one colour so that the GIF stays small.
+
+![Claude piloting the Go2 through level 7](docs/media/claude_pilot.gif)
+
+**6. The ten-level ladder.** The levels of the MAP vs CAMERA experiment, ordered by measured difficulty. They contain
+stairs, hills, rough ground, ice, walls and pits. The later levels also script pushes, balls, payloads and tugs, which
+this static tour does not show.
+
+![The ten levels](docs/media/levels.gif)
+
 ## Pipeline
 
 ```mermaid
