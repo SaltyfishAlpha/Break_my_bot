@@ -12,7 +12,7 @@
 整套系统在 Isaac Lab 中训练，并在第二个物理引擎 Unity 中重新验证。在 Unity 里，玩家可以实时搭建障碍、干扰机器人；
 LLM 飞行员（Claude）可以驾驶它，既可以通过 MCP 工具，也可以在游戏内直接调用 API，世界模型充当它的安全层。
 
-**[▶ 演示视频（40 秒，1080p）](docs/media/demo.mp4)**：一次推搡和一块冰面触发世界模型警报，随后 Claude 驾驶机器人走到目标点。
+**[▶ 演示视频（40 秒，1080p）](https://github.com/longwindwang1/Break_my_bot/raw/main/docs/media/demo.mp4)**：一次推搡和一块冰面触发世界模型警报，随后 Claude 驾驶机器人走到目标点。
 
 > 状态（2026-12-13）：Isaac Lab 与 Unity 两侧均已搭建并评估完毕，剩下的是报告。所有内容都在仿真中运行，没有真机部署。
 
