@@ -13,6 +13,10 @@ The stack is trained in Isaac Lab and re-verified in a second physics engine, Un
 obstacles and disrupts the robot in real time, and an LLM pilot (Claude) can drive it, either through MCP tools or
 from inside the game through the API, with the world model acting as its safety layer.
 
+https://github.com/user-attachments/assets/cff5eae3-51f2-4926-a7ff-1a1f90c5bcb5
+
+
+
 **[▶ Demo video (40 s, 1080p)](https://github.com/longwindwang1/Break_my_bot/raw/main/docs/media/demo.mp4)**: a push and an ice patch trigger the world-model alarms, then Claude pilots the robot to a goal.
 
 > Status (2026-12-13): the Isaac Lab and Unity sides are built and evaluated; what remains is the report. Everything
