@@ -1,0 +1,17 @@
+# run 12: CAMERA · Haiku 5.5 | level 2 layout 3 rep 1
+# level 2 (Steps), seed 3: goal (12.2, 0.4); stairs 2×6 cm, 3.4 m wide at (4.1, 0.4); push (0.0, -0.4) m/s at 8.6 m
+# outcome reached, success True, score 100, falls 0, orders 2, vetoes 0, halts 0, alarms 4, calls 4, sim 23 s, wall 10 s
+
+[EVENT ] Claude (claude-haiku-5-5, effort low) takes the controls
+[RESULT] observation  [+ camera image, 11 KB]
+[THINK ] I'm 12 meters from the goal with 90 seconds left, so I'll walk straight there at a speed of 0.6.  
+[SAY   ] The picture shows open ground ahead with no obstacles or ice, and the goal is nearly straight ahead at 12 m. I'll walk directly toward it.
+[CALL  ] #26 walk to (12.1, 1.2) at 0.6 m/s
+[EVENT ] disturbed: push: dv=(0.03, -0.40) m/s, |dv| 0.40
+[RESULT] disturbed: push: dv=(0.03, -0.40) m/s, |dv| 0.40  [+ camera image, 10 KB]
+[EVENT ] alarm: world-model surprise alarm (spike |z| 168 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[SAY   ] The robot was pushed sideways but is now 3.6 m from the goal, with the goal still almost dead ahead and clear ground in view. I'll keep walking to the goal.
+[CALL  ] #27 walk to (12.1, 1.2) at 0.6 m/s
+[EVENT ] goal_reached: round 12 reached: reached the goal in 23.2 s (score 100)
+[RESULT] goal_reached: round 12 reached: reached the goal in 23.2 s (score 100)  [+ camera image, 11 KB]
+[EVENT ] Run ended: round ended (4 model calls)

@@ -1,0 +1,52 @@
+# run 59: MAP · Haiku 5.5 | level 10 layout 3 rep 1
+# level 10 (Everything), seed 3: goal (15.1, -0.4); ice μ 0.05 r 1.0 at (2.4, 0.2); box 1.2×3.0 m, 35 cm at (4.1, -2.0); box 1.2×3.0 m, 35 cm at (6.4, 1.3); hill 18°, rise 40 cm, 3.6 m wide at (8.6, -0.2); rough 2.4×3.4 m, 6 cm at (11.4, -0.4); pit 1.4×2.0 m, 30 cm at (13.0, -0.2); payload +3.0 kg t = 4 s; push (0.0, 1.0) m/s at 5.0 m; ground μ 0.60 at 7.0 m; tug (0, 120) N for 0.8 s at 10.4 m; ball 1.0 kg at 4.0 m/s from the right t = 15 s
+# outcome reached, success True, score 100, falls 0, orders 10, vetoes 0, halts 2, alarms 14, calls 12, sim 57 s, wall 35 s
+
+[EVENT ] Claude (claude-haiku-5-5, effort low) takes the controls
+[RESULT] observation
+[THINK ] I'm handling the ice patch ahead, about 1.1 m away, which I'll need to route around toward the goal at (15, 0.7). Its span at x=2.31 runs from y=-0.92 to 1.54. A southern detour through a waypoint near (2.3, -1.4) is one option I'm weighing, but a box at (4.3, -1.6) sits in that path, so I need to check whether the detour clears it.  Next I'm checking the box's footprint against the detours: whether it runs along x or y is still unclear, and that decides whether a northern route at about y=2.4 clears it or hits it. I'll try a northern path through (2.5, 2.4) and (6.0, 3.0) to the goal, and check the ramp near (8.6, 0.5) along the way.  
+[CALL  ] #351 walk to (2.5, 2.5) at 0.5 m/s
+[EVENT ] disturbed: payload: +3.0 kg, COM (0, 0, 0) cm
+[RESULT] disturbed: payload: +3.0 kg, COM (0, 0, 0) cm
+[THINK ] A payload was just added, and the robot has shifted to about (1.24, 1.21). The ice patch seems to have moved too, now near (2.43, 0.41), so the robot looks to be right at the edge of it. I'm working out whether to head north-west, away from the ice.  I'm checking the distance from the ice center to the candidate point (1.0, 2.8), which works out to about 2.8, well clear of the ice. After that I'd travel east along y = 2.8.  
+[EVENT ] arrived: reached (2.5, 2.5), 0.30 m off, after 8.0 s
+[CALL  ] #352 walk to (1.2, 2.8) at 0.4 m/s
+[EVENT ] arrived: reached (1.2, 2.8), 0.30 m off, after 4.5 s
+[RESULT] arrived: reached (1.2, 2.8), 0.30 m off, after 4.5 s
+[THINK ] The robot's yaw is at 151.8, so it's facing away now. Heading east along y=2.8 toward (4.0, 3.0) looks like it would run into the box at (6.3, 1.8), which may span y from about 0.3 to 3.3 if its 3.0 width runs along y, and that would block the path.  Checking a route north of the box, I'm going to use waypoint (4.5, 3.9) and then head toward the goal. The ramp at (8.6, 0.5) has edges around y=-1.3 to 2.3, and this path passes x=8.6 at about y=2.7, just above that edge, so it should clear it, though it's close. I'll add (6.5, 4.0) as a first waypoint before the goal.  
+[CALL  ] #353 walk to (6.5, 4.0) at 0.6 m/s
+[EVENT ] halted: halted by the world-model lookahead: going on with "walk to (6.5, 4.0) at 0.6 m/s" predicts P(fall within 1 s) up to 0.50 (> 0.50) within 1 s. The robot stopped at (1.5, 2.9); find another way.
+[RESULT] halted: halted by the world-model lookahead: going on with "walk to (6.5, 4.0) at 0.6 m/s" predicts P(fall within 1 s) up to 0.50 (> 0.50) within 1 s. The robot stopped at (1.5, 2.9); find another way.
+[THINK ] I'm seeing the robot's yaw drift, and the walk starts by turning in place. I think it may need to face east before moving, so I'll try a slower speed of 0.4 toward (4.0, 3.6).  
+[CALL  ] #354 walk to (4.0, 3.6) at 0.4 m/s
+[EVENT ] disturbed: ball: thrown: 1.0 kg at 4.0 m/s, p 4.0 N·s
+[RESULT] disturbed: ball: thrown: 1.0 kg at 4.0 m/s, p 4.0 N·s
+[EVENT ] disturbed: ball: hit RR_calf at 2.6 m/s (2.6 N·s)
+[EVENT ] halted: halted by the world-model lookahead: going on with "walk to (4.0, 3.6) at 0.4 m/s" predicts P(fall within 1 s) up to 0.70 (> 0.50) within 1 s. The robot stopped at (2.5, 3.1); find another way.
+[CALL  ] #355 walk to (4.0, 3.6) at 0.4 m/s
+[EVENT ] arrived: reached (4.0, 3.6), 0.30 m off, after 4.3 s
+[RESULT] arrived: reached (4.0, 3.6), 0.30 m off, after 4.3 s
+[THINK ] I'm checking whether (8.5, 4.0) clears the box at (6.3, 1.8), which seems to reach up to about y 3.3, and it looks fine. From there I'll head to the goal at (15, 0.7), so I'll route through (9.0, 4.0) first to stay clear of the ramp and the rough patch.  
+[CALL  ] #356 walk to (9.0, 4.0) at 0.5 m/s
+[EVENT ] disturbed: push: dv=(-0.08, 1.00) m/s, |dv| 1.00
+[RESULT] disturbed: push: dv=(-0.08, 1.00) m/s, |dv| 1.00
+[EVENT ] alarm: world-model surprise alarm (spike |z| 386 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[THINK ] The pit sits at x 12–14 and y 0.1–1.5, and the goal is just past it at (15, 0.7), so I have to route around it. I can go north, staying at y 2.3 or higher across that x range, or south, at y -0.5 or lower. I'm also checking a rough area near (11.4, 0.5) that spans x 10–12.8 and y -1.2–2.2.  I'm checking whether the route can pass the pit's east side, keeping at least 0.6 clearance from its edge at x 14, so x of about 14.6 at y 0.7. I'll first go to (9,4), then to (13,2.6), and approach the goal from (15.5,2.5), which looks fine.  
+[EVENT ] disturbed: friction: global ground μ 0.60
+[EVENT ] arrived: reached (9.0, 4.0), 0.30 m off, after 12.1 s
+[CALL  ] #357 walk to (9.0, 4.0) at 0.5 m/s
+[EVENT ] arrived: reached (9.0, 4.0), 0.30 m off, after 0.0 s
+[RESULT] arrived: reached (9.0, 4.0), 0.30 m off, after 0.0 s
+[THINK ] I'm picking a waypoint north of the pit at (13.0, 3.0), which clears its north edge at y 1.5 by 1.5. I'm checking whether going straight to (14.8, 2.4) and then the goal works, since the pit spans x 12 to 14 and the goal sits at x 15, so the approach stays clear.  
+[CALL  ] #358 walk to (14.8, 2.6) at 0.5 m/s
+[EVENT ] disturbed: drag: pulled the body for 0.8 s, 120 N
+[RESULT] disturbed: drag: pulled the body for 0.8 s, 120 N
+[EVENT ] alarm: world-model surprise alarm (spike |z| 29 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[CALL  ] #359 walk to (14.8, 2.6) at 0.5 m/s
+[EVENT ] arrived: reached (14.8, 2.6), 0.30 m off, after 11.4 s
+[RESULT] arrived: reached (14.8, 2.6), 0.30 m off, after 11.4 s
+[THINK ] I'm checking the path to the goal at (15.05, 0.75). Going straight down from (14.6, 2.8) keeps me at x 14.6–15, which clears the pit edge at x=14 by 0.6, so it's tight but acceptable, and I'll go.  
+[CALL  ] #360 walk to (15.1, 0.8) at 0.4 m/s
+[EVENT ] goal_reached: round 59 reached: reached the goal in 56.8 s (score 100)
+[RESULT] goal_reached: round 59 reached: reached the goal in 56.8 s (score 100)
+[EVENT ] Run ended: round ended (12 model calls)

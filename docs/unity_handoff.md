@@ -35,9 +35,11 @@ Working rules that apply to you:
 | W3 smoke test, Python side | Done. Interface yaml, ONNX export, parity tests (Isaac ↔ ONNX) all pass |
 | W3 smoke test, Unity side | Done (2026-11-07). Flat, rough and v2 walk in Unity; §8 levels 1–4 pass. Results, model notes and open questions: `experiments/w3_unity/README.md` |
 | Robust policy v2 | Trained (friction/ice, pushes, payload, hidden pits). `export/models/go2_v2.onnx` and reference `go2_v2.json` are in the repo; parity tests pass (see §9). Runs in Unity (`W3_Rough` scene) |
-| W4–5 world model | Trained and exported: `export/models/go2_wm.onnx`, spec in the yaml `world_model`, Unity reference traces `go2_wm*.json`. See §11. Needs its own buffer, surprisal + CUSUM in C#, and a Unity recalibration |
-| Terrain-risk ("vision") model, phase 1 | Trained and exported: `export/models/go2_terrain_risk.onnx`, spec in the yaml `terrain_risk`, reference windows `go2_terrain_risk.json`. See §12. Needs a ray-cast grid, the ONNX, a HUD heat map and the slowdown trigger (v2 only) |
-| W6–8 game, W9–10 results | Later |
+| W4–5 world model | Trained and exported: `export/models/go2_wm.onnx`, spec in the yaml `world_model`, Unity reference traces `go2_wm*.json`. See §11. Unity side done (2026-11-08): runner, surprisal + CUSUM in C#, ghost, Unity recalibration (`experiments/unity_wm/`) |
+| Terrain-risk ("vision") model, phases 1–2 | Trained and exported: `export/models/go2_terrain_risk.onnx` (height + visible-ice input), spec in the yaml `terrain_risk`, reference windows `go2_terrain_risk.json`. See §12. Needs a ray-cast grid with an ice flag, the ONNX, a HUD heat map, the slowdown trigger (v2: total risk; v1: ice excess) and ice colliders (visible / hidden, §12.5) |
+| W6–8 game | Unity (branch `unity-game`, merged into `main` 2026-12-09): Playground scene, disturbance tools, HUD, ghost, Isaac eval scenarios in Unity (`experiments/unity_eval/`), Claude pilot (`experiments/claude_pilot/`). Open: experiment 1, alarm → cautious gait |
+| RGB visible-ice model (W9) | Round 1 trained on the §14.1–14.5 data (2026-12-12): `export/models/go2_rgb_ice.onnx`, yaml `rgb_ice.threshold`, results in `experiments/w9_rgb_ice/`. Round 3 (both rounds' data, tested on §14.9's `r3_test`) passed and is deployed (2026-12-12): new `export/models/go2_rgb_ice.onnx`, yaml `rgb_ice.threshold` 0.60, regenerated `experiments/w3_reference/go2_rgb_ice.json` (run `BMB/Sync models` and the RGB reference tests). Runtime and closed loop done 2026-12-13. Rule 3 fails for v1 (`experiments/w9_rgb_ice/closed_loop/unity/rule3.md`), so the slowdown keeps the privileged ice map (user's decision); CAMERA stays as a demo |
+| W9–10 results | Later |
 
 ## 3. Your task: W3 Unity smoke test
 
@@ -292,32 +294,43 @@ if g > h or spike: ALARM, g = 0
 - **Where to store it.** Write the values to `experiments/w3_unity/wm_calibration_unity.json`, which the runtime prefers over the yaml values. Do not edit the yaml. Report the per-dim bias and scale: they are data for experiment 3.
 
 
-## 12. Terrain-risk ("vision") model (W6 phase 1, available)
-**What it predicts.** From terrain height alone, the probability that the robot falls within 0.5 s or 1 s if its base were at a given cell, facing along the grid's x axis, under the current command and policy.
+## 12. Terrain-risk ("vision") model (W6 phases 1 and 2, available)
+**Status, 2026-12-13: built on the Unity side.** `Runtime/TerrainRisk/` (runner, corridor trigger and hold, whole-level danger map, `RiskAssist` with the HUD buttons RISK and DANGER MAP and the heat map); tests `TerrainRiskTests` (§12.4 items 1-2) and `RiskGuardTests` (ray grid, §12.4 item 3). In the RGB closed loop the slowdown fired on 12-27 % of the updates depending on the ice source, nowhere near above the 20-45 % that §12.4 asks to report.
+**What it predicts.** From terrain height and visible ice, the probability that the robot falls within 0.5 s or 1 s if its base were at a given cell, facing along the grid's x axis, under the current command and policy.
 - It warns *before* the robot gets there. This complements the world model (§11), which notices a problem only after the fact.
 - "Vision" here means height from vertical ray casts, not a camera image, so Unity and Isaac see the same numbers.
-- Spec: `configs/robot_interface.yaml` → `terrain_risk`. Results: `experiments/w6_terrain_risk/README.md`.
+- Spec: `configs/robot_interface.yaml` → `terrain_risk`. Results: `experiments/w6_terrain_risk/README.md` (phase 1, height) and `experiments/w6_ice_risk/README.md` (phase 2, ice).
 
-**Result in Isaac Lab (v2, unseen terrain).** Slowing down where the model sees risk ahead cut falls per 100 m by 36–46 % and cost 14–24 % of speed. Random slowdown with the same cautious time did not help. v1 gets worse when slowed, so its threshold is `null`.
+**Results in Isaac Lab (unseen terrain).**
+- **v2.** Slowing down where the model sees risk ahead cut falls per 100 m by:
+  - 36–46 % on terrain without ice (phase-1 model);
+  - 32–33 % on terrain with ice.
+
+  It cost 14–24 % of speed. Random slowdown with the same cautious time did not help.
+- **v1.** It falls more when slowed near geometry, but less when slowed before visible ice: −32 % ice falls per 100 m and −16 % falls overall. It therefore triggers only on the risk that visible ice adds (§12.2).
 
 | Path | What |
 |---|---|
-| `export/models/go2_terrain_risk.onnx` | 113 KB. Inputs `height` [1, 1, H, W] (H, W dynamic) and `cond` [1, 5] = (vx, vy, wz, policy_v1, policy_v2). Output `risk` [1, 2, H − 16, W − 16], probabilities for 25 and 50 steps. Ops: Conv (dilations 1, 1, 2, 4, no padding), MatMul, Add, Unsqueeze, Relu, Mul, Sigmoid |
-| `experiments/w3_reference/go2_terrain_risk.json` | 8 windows cut from Isaac terrain: `height` [37][47], `cond`, `risk` [2][21][31], `corridor_mask` [21][31], `risk_ahead`, `threshold`, `slow_down` |
+| `export/models/go2_terrain_risk.onnx` | Inputs `height` [1, 1, H, W], `ice` [1, 1, H, W] (H, W dynamic) and `cond` [1, 5] = (vx, vy, wz, policy_v1, policy_v2). Output `risk` [1, 2, H − 16, W − 16], probabilities for 25 and 50 steps. Ops: Conv (dilations 1, 1, 2, 4, no padding), MatMul, Add, Unsqueeze, Relu, Mul, Sigmoid |
+| `experiments/w3_reference/go2_terrain_risk.json` | 8 windows cut from Isaac terrain with ice (4 of them show ice). Fields: `height` [37][47], `ice` [37][47], `cond`, `risk` [2][21][31], `risk_no_ice` (same window, ice all 0), `corridor_mask` [21][31], `risk_ahead`, `risk_ahead_ice_excess`, `trigger`, `threshold`, `slow_down` |
 
 ### 12.1 Egocentric window (yaml `terrain_risk.window`)
 - 47 × 37 vertical ray casts, as for the height scan (§5.6): the origin follows the base position and yaw, roll and pitch are ignored, and rays hit the terrain only.
 - Point (i, j) sits at (x0 + 0.1·i, y0 + 0.1·j) in the base yaw frame (Isaac axes: x forward, y left), with x0 = −1.3 and y0 = −1.8. It goes into `height[0, 0, j, i]`.
 - The value is the hit z in metres. Any constant offset is fine; subtract the centre height first for float precision.
+- `ice[0, 0, j, i]` comes from the same ray: 1.0 if the hit collider is **visible** ice, otherwise 0.0. Hidden ice and ground give 0. With `ice` all zero, the model behaves as a height-only model.
 - Output cell (i, j) is centred at (x0 + 0.1·(i + 8), y0 + 0.1·(j + 8)). The 31 × 21 output covers x ∈ [−0.5, 2.5] m and y ∈ [−1, 1] m ahead of the robot.
 - For the HUD, convert these Isaac-frame cell centres with `IsaacFrame`.
 - Cost: about 33M multiply-adds per window, a few milliseconds on CPU. Run it at the update period (0.2 s) with `Schedule`, not inside FixedUpdate.
 
 ### 12.2 Slowdown trigger (yaml `terrain_risk.slowdown`)
 Every 0.2 s:
-1. Take the max of risk channel 0 over the output cells whose centres lie within 0.2 m of the segment from the base along the (vx, vy) command, from 0 to 1.2 m ahead. If |(vx, vy)| ≤ 0.1, use the cells within 0.4 m of the base instead.
-2. If that max exceeds `threshold.<policy>`, apply the cautious gait for 1 s. The cautious gait scales |(vx, vy)| down to 0.3 m/s and clamps |wz| to 0.5 (`policies.v2.cautious_gait`).
-3. Use the player's original command for the risk, never the slowed one; otherwise the trigger oscillates.
+1. Compute the policy's trigger value per output cell from risk channel 0. The kind is set per policy in `trigger.<policy>`:
+   - `total` (v2): the risk with the real `ice` input;
+   - `ice_excess` (v1): that risk minus the risk with `ice` all zero. This needs a second ONNX run.
+2. Take the max over the output cells whose centres lie within 0.2 m of the segment from the base along the (vx, vy) command, from 0 to 1.2 m ahead, floored at 0. If |(vx, vy)| ≤ 0.1, use the cells within 0.4 m of the base instead.
+3. If the max exceeds `threshold.<policy>`, apply the cautious gait for 1 s. The cautious gait scales |(vx, vy)| down to 0.3 m/s and clamps |wz| to 0.5 (`policies.v2.cautious_gait`).
+4. Use the player's original command for the risk, never the slowed one; otherwise the trigger oscillates.
 
 The window only looks forward, so the trigger is valid for vx ≥ 0.3, |vy| ≤ 0.2 and |wz| ≤ 0.5. This rule and the surprisal alarm (§11) both lead to the cautious gait. Either can trigger it.
 
@@ -327,8 +340,350 @@ Run the same ONNX on a larger height grid, for example the level at 0.1 m (H and
 - Compute it when the level loads or changes, not every frame.
 
 ### 12.4 Verification
-1. **ONNX.** Feed each reference window's `height` and `cond` and compare `risk` (tolerance 1e-5).
-2. **Corridor and trigger.** From `cond[0:2]`, rebuild `corridor_mask`, then `risk_ahead` and `slow_down`. All must match exactly.
+1. **ONNX.** Feed each reference window's `height`, `ice` and `cond` and compare `risk`. Then feed the same window with `ice` all zero and compare `risk_no_ice`. Tolerance 1e-5.
+2. **Corridor and trigger.** From `cond[0:2]`, rebuild `corridor_mask`, then `risk_ahead`, `risk_ahead_ice_excess` and `slow_down`. All must match exactly.
 3. **Ray grid.** In a Unity scene with known geometry (for example a single 0.15 m step), check that the ray grid lands at the documented positions and order.
 
 The thresholds were set on Isaac Lab terrain. Player-built levels and Unity's slower gait are a distribution shift, so watch how often the trigger fires in Unity. If it fires far more than about 20–45 % of walking time, report it.
+
+### 12.5 Ice (phase 2; yaml `terrain_risk.ice`)
+**Physics.** Ice is flush with the ground and changes only friction.
+- Build it as colliders whose top surface is level with the ground around it.
+- Use a PhysicMaterial with static = dynamic friction 0.1 and frictionCombine **Multiply**. The effective contact friction is then foot friction × 0.1.
+- Isaac Lab emulates the same thing per foot: a foot over an ice cell gets its friction × 0.1.
+
+**Visible and hidden ice.** The two are physically identical.
+- **Visible ice** is drawn as ice (for example a ProBuilder block with an ice material). Tag or layer it so the ray grid can tell, and set `ice = 1` there.
+- **Hidden ice** is drawn like the ground around it, and `ice` stays 0. The vision model is blind to it by design. The world model's surprisal (§11) is what notices it: it fired within 1 s before about 45 % of hidden-ice falls in Isaac, against 11 % before other falls.
+
+**HUD.** For v1, visible ice clearly raises the predicted risk (about 8 ×). For v2 it raises it only 2–4 ×, because v2 handles ice well (it survives μ 0.1 90 % of the time), and the heat map barely changes.
+
+**Whole-level map** (§12.3): feed the level's ice grid together with the height grid.
+
+## 13. Experiment 1: closed loop, surprisal alarm → response (Unity side)
+Experiment 1 asks whether answering a world-model alarm reduces falls after a physics change, and whether the gain
+comes from the alarm's timing or only from walking slower. The Isaac side and the protocol are in
+`experiments/w8_closed_loop/README.md` (harness `isaac/eval_risk_slowdown.py`, summary `isaac/closed_loop_summary.py`).
+**Unity is where v2 can gain:** at μ 0.1 the always-cautious gait raised v2's survival from 73.4 % to 89.1 % in Unity
+(`experiments/unity_eval`), but not in Isaac (90.4 % → 88.9 %).
+
+### 13.1 `AlarmResponse` (runtime)
+A command filter inside `Go2Controller.PolicyStep`, the only place the command is decided:
+`Command = response.Filter(CommandOverride ?? commandSource.Command)`. Do not add a second writer of `CommandOverride`.
+It listens to the controller's own monitor alarms. Modes:
+
+| mode | on an alarm at policy step t (acts from step t+1, the current order: the monitor runs after the policy) |
+|---|---|
+| `off` | nothing |
+| `hold` | cautious until step t + hold_s / policy_dt; a later alarm extends it. Default hold_s = 2 s (the pilot guard's `GuardHoldSeconds`) |
+| `latch` | a CUSUM alarm: cautious until the next robot reset; a spike-only alarm (a push): as `hold` |
+| `reset` | v2 only: `ObservationBuilder.Reset()` (the next Build refills the 25-frame history with that frame, as at an episode start). No cautious gait. Do **not** reset the world model's own buffer (yaml: it is not cleared on an alarm) |
+
+- Cautious gait = `policies.v2.cautious_gait`: |(vx, vy)| scaled down to `max_lin_vel`, |wz| clamped to `max_ang_vel`
+  (what `PilotDrive.Cautious` does). A robot reset clears hold and latch.
+- `ClaudePilot`'s guard becomes a user of it (mode `hold`, `GuardHoldSeconds`) instead of capping the command itself.
+  - Since 2026-12-13 it acts on v2 only (`ClaudePilot.GuardSuitsPolicy`): in experiment 1 the hold hurt v1 after
+    pushes.
+  - This was edited on Linux, which cannot compile C#. On Windows, compile and run the EditMode tests, including the
+    new `PilotImaginationTests.Guard_acts_on_v2_only`.
+- HUD: an AUTO-CAUTION toggle (off / hold) for the player, and the state on the WORLD MODEL card (for example
+  "CAUTIOUS 1.4 s"). The yaml gets `world_model.alarm_response` only after experiment 1 picks a rule; until then the
+  defaults above apply.
+
+### 13.2 Evaluation: `BMB/Eval/Experiment 1 (closed loop)`
+Background job like `BMB/Eval/Run Isaac scenarios`, in `HeadlessWorld`, with `UnityEval`'s randomization (payload,
+COM, gains, PGS). Same protocol as Isaac:
+- **Terrain:** flat + random rough only. On stairs, boxes and pits normal walking alarms as often as ice in Unity
+  (`experiments/unity_wm`, finding 4), which would mix terrain false alarms into the comparison.
+- **Robots:** per policy (v1, v2) and event (`none`, `mu_0.1`, `mu_0.05` on all feet, `push_1.0` = +1.0 m/s in a random
+  horizontal direction, added to the base velocity): 128 robots, more if time allows (128 gives about ±3.5 points per
+  seed at 80 % survival). Rollout seeds 0, 1, 2.
+- **Episode:** 1000 policy steps (20 s); the event right before step 250 (5 s). One command per episode: vx U(0.3, 1.0),
+  vy U(−0.2, 0.2) m/s, heading mode with |wz| ≤ 0.5 rad/s. A fall ends the robot's window (reset it or park it).
+- **Pairing:** robot e gets the same tile, spawn, payload, gains, command and push direction in every arm of a seed
+  (seed the per-robot draws by (seed, e), as `UnityEval` pairs v1 and v2).
+- **Thresholds:** the Unity calibration (`experiments/w3_unity/wm_calibration_unity.json`), as the game uses.
+- **Arms** (required first, then optional):
+
+  | arm | response | world model |
+  |---|---|---|
+  | `none` | off | runs (shadow: alarms recorded, not acted on) |
+  | `always` | cautious from step 0 | not needed |
+  | `oracle-latch` | cautious from step 251 for μ events to the window's end; for pushes 2 s from step 251 | not needed |
+  | `surprisal-hold` | `hold`, 2 s | acts |
+  | `yoked-hold` | `hold`, 2 s, on a replayed alarm train: the `surprisal-hold` alarms of the same seed, permuted within each (event, policy) group — a random order of the group, each robot taking its successor's train | runs (shadow) |
+  | optional: `surprisal-latch`, `surprisal-reset` (v2) | `latch` / `reset` | acts |
+
+- **Output:** `experiments/w8_closed_loop/unity/runs/<run_id>/` with
+  - `per_env.csv`: one row per robot, the columns of the `isaac/closed_loop_summary.py` docstring. `engine` is `unity`,
+    `terrain` is `unity_flat_rough`, `mode` / `response` / `hold_s` / `latency` as in the arms above. For example
+    `surprisal`, `hold`, 2, 1; `none` has empty response fields; the oracle is mode `oracle`, response `latch`.
+  - `alarms.csv`: `run_id, env, step, kind`, with kind `cusum` or `spike`, for every monitor alarm.
+  - `args.json`: `{"steps": 1000, "event_step": 250}`.
+- **Summary:** on the Linux machine after a pull, run `python isaac/closed_loop_summary.py experiments/w8_closed_loop/unity`.
+- **Time:** measure one arm first. World-model inference is about 0.83 ms per robot-step on CPU, so a 1024-robot arm
+  spends about 14 min in it. Skip the model in `always` and `oracle-latch`.
+
+## 14. RGB visible-ice model (W9, Unity side)
+**Status, 2026-12-13: §14.1-14.7 built and run.** Data generators for rounds 1-3 (`RgbDataGenerator`), `RgbIceRunner` / `RgbIceProjection` / `IceMemoryMap` / `RgbIceSensor` (§14.6), parity tests against `go2_rgb_ice.json` (§14.7), and the closed loop `BMB/Eval/RGB ice` (12 runs, `experiments/w9_rgb_ice/closed_loop/unity/`). Linux analysis (2026-12-13, `experiments/w9_rgb_ice/closed_loop/unity/rule3.md`): rule 3 fails for v1 (falls on ice: `rgb` recovers 0.34 of the flag's reduction, the rule needs 0.50; `rgb` − `colour` +0.05 [−0.55, +0.67]).
+A small segmentation net reads the front camera and produces terrain-risk's `ice` input (§12.1), which today comes
+from the level's privileged ice map.
+- **Why.** In Isaac the ice input lifts the fall AUROC on visible ice from 0.75–0.79 to 0.91, and v1's ice-triggered
+  slowdown cut its ice falls by 32 %.
+- **What exists.** The design and sources are in `docs/rgb_model_design.md`, the spec is the yaml `rgb_ice`, and the
+  Linux side is done:
+  - `models/rgb_ice/`: camera model, projection, memory, data reader, training, evaluation, a synthetic smoke renderer;
+  - `export/export_rgb_onnx.py`, `export/test_rgb_parity.py`.
+- **Why Unity.** Images must come from Unity, the renderer the game uses. Isaac's ice is only per-foot friction, with
+  no look at all.
+- **Order.** Do §14.1–14.5 first: they produce the training data, and the Linux machine trains on it on CPU in about
+  30 min. §14.6–14.7 need §12's terrain-risk runner.
+
+### 14.1 Visible and hidden ice in `FrictionZones`
+**Today:**
+- `FrictionZones` has one μ grid at 0.1 m, and no notion of visible or hidden ice.
+- The only visual is the debug overlay. Its colour encodes μ (`MuColour`), it uses Sprites/Default and it is on the
+  Default layer. So a colour lookup recovers μ exactly, and a camera would learn nothing.
+
+**Add:**
+- **Per-cell kind.** A byte grid parallel to the μ grid: 0 none, 1 visible ice, 2 hidden ice.
+  - Painting with μ < `PilotToolbox.IceMu` (0.5) sets 1, or 2 with a "hidden" flag. The friction tool gets a HIDDEN
+    toggle. Other μ values set 0.
+  - Add a `KindAt(world)` accessor. `MuAt` and `FootFrictionDriver` do not change: the physics is the same for both
+    kinds.
+- **Visible ice looks like ice.** Draw a mesh with an ice material (§14.2) on a new layer `IceVisual` (free layers: 3,
+  6, 7, 11+), flush with the ground (a few mm above it, like the overlay). Hidden ice is not drawn.
+- **The debug overlay** moves to a new layer `DebugOverlay`. The player's camera can show it (HUD toggle); the RGB
+  camera never renders it.
+- This is also what §12.5 needs: the ray grid's ice flag is `KindAt(hit) == 1`.
+
+### 14.2 Appearance randomization (`AppearanceRandomizer`, data generator only)
+Everything is procedural (no external assets) and drawn from the frame's seed.
+- **Ground.** Texture families: checker (cell size, two colours), value noise, tiles / stripes, speckle (gravel), with a
+  random tint and smoothness 0–0.4.
+- **Visible ice.** URP Lit material:
+  - base colour from light blue to white to grey;
+  - alpha 0.4–0.9, smoothness 0.7–0.98;
+  - normal-map noise strength, optional frost speckle;
+  - each patch varies.
+- **Light.** One directional light: elevation 20–80°, any azimuth, intensity 0.6–1.5, 4000–7500 K. Ambient 0.2–0.6,
+  shadows on.
+- **Distractors.** These are not ice and are labelled ground:
+  - blue or white painted ground patches (rough);
+  - glossy dry patches (ground colour, smoothness 0.8+).
+- **Held-out families.** `test_appearance` uses texture families and a light range that the other splits never use.
+  Write each frame's family id into `appearance`.
+
+### 14.3 RGB camera (`RgbCamera`)
+- **Mount.** A Camera on the Go2's existing `front_camera` child, with identity local rotation, so it looks along the
+  base forward axis. That transform is the URDF `front_camera` link, at base + (0.327, 0, 0.043) m.
+- **Settings.**
+  - `fieldOfView` is **88.51°**: Unity's is vertical, from yaml `hfov_deg` 120 and 320 × 180.
+  - near = `near_m`, far 50 m.
+  - RenderTexture 320 × 180 (sRGB).
+  - Culling mask: everything except `DebugOverlay` and UI. Keep the Robot layer: the real camera also sees legs and
+    other robots.
+- **Rendering.**
+  - `camera.enabled = false`; call `Render()` when a frame is due (rate_hz).
+  - Read back with `AsyncGPUReadback` at runtime. Synchronous `ReadPixels` is fine in the generator.
+  - **Row 0 must be the top of the image** (yaml): Unity textures start at the bottom, so flip before writing the PNG
+    or building the tensor.
+  - Pixel values are the displayed sRGB values: 0–255 in the PNG, /255 for the ONNX. The same values are used in
+    training and at runtime.
+- **Pose.** Written in the Isaac frame (`IsaacFrame`). The camera frame is x along the optical axis, y left, z up, as
+  yaml `rgb_ice.camera`.
+
+### 14.4 Labels and window fields (ray casts)
+- **Label of pixel (c, r).**
+  - Cast a ray from `ViewportPointToRay(((c + 0.5) / W, 1 − (r + 0.5) / H, 0))` — note the row flip — with
+    `RaycastCommand` in batches. Layers: Terrain and obstacles; not Robot, ScanOnly, `IceVisual` or `DebugOverlay`.
+  - Ground hit: 1 if `KindAt(hit) == 1`, else 0, so hidden ice is 0.
+  - Any other collider: 2.
+  - No hit within 50 m: 2.
+  - Covers (hidden pits, breakable ice) are not used in RGB data levels. If any are present, they are 2.
+- **Walking frames** also record the window at the base pose (§12.1):
+  - `height`: the 47 × 37 world z of the vertical terrain rays;
+  - `ice`: `KindAt` at each hit (0 / 1 / 2);
+  - `occluded`: for each window point, a ray from the camera position to the point (Terrain and obstacles, not
+    Robot); occluded if it hits closer than range − (0.05 + 0.02 · range) m (yaml `rgb_ice.projection`).
+
+### 14.5 Data generator: `BMB/RGB/Generate dataset`
+- **Scene.** `BMB/Build RGB data scene`: an ordinary scene, because rendering a `HeadlessWorld` preview scene has never
+  been checked. It holds:
+  - a LevelGround 60 × 60 m with a real material;
+  - FrictionZones, a directional light, the randomizer;
+  - Go2 robots with `RgbCamera`.
+
+  The robots are `ExternallyStepped`, stepped by a background job like `UnityEval` (cancellable, progress bar).
+- **Levels.** IsaacTiles, 8 m tiles of every sub-terrain, difficulty U(0, 1).
+  - Ice as `isaac/ice.py` `IceSpec`:
+    - per tile, no ice with probability 0.2, else Poisson(6) rectangles;
+    - side U(0.4, 2.5) m, rotation U(0, π);
+    - μ = `terrain_risk.ice.friction` (0.1);
+    - hidden with the split's fraction; visible wins where they overlap.
+  - Distractors: Poisson(1.5) per tile.
+  - A new level and appearance every few hundred frames.
+- **(a) Posed frames.** No physics.
+  - Base pose per yaml `rgb_ice.posed_frames`: policy alternating; height above the terrain directly below (one
+    vertical ray); roll and pitch from the quantiles; yaw uniform.
+  - Camera = base pose × mount (a camera-only rig is fine: the robot is outside the view).
+- **(b) Walking episodes.** v1 and v2 walk with one command per episode, as §13.2: vx U(0.3, 1.0), vy U(−0.2, 0.2),
+  |wz| ≤ 0.5.
+  - 15 s each, a frame every 1 / rate_hz s.
+  - A fall ends the episode.
+  - Write `base`, `cmd`, `policy`, `episode`, `t_s` and `window`.
+- **Splits:**
+
+  | split | posed frames | walking episodes (15 s = 75 frames) | hidden ice | appearance |
+  |---|---:|---:|---:|---|
+  | `train` | 20 000 | 40 | 0 | training families |
+  | `val` | 2 000 | 30 | 0 | training families |
+  | `test` | 1 000 | 120 | 0.5 | training families, new levels |
+  | `test_appearance` | 1 000 | 120 | 0.5 | held-out families |
+
+  This is about 45 000 frames, roughly 4–6 GB of PNG.
+- **Format.** The `models/rgb_ice/data.py` docstring defines it: `manifest.json`, `frames.jsonl`, `rgb/`, `label/`.
+  - Write to `logs/rgb_data/<split>/` (gitignored) and copy it to the Linux machine (shared drive or scp, not git).
+  - Seeds: every draw comes from (split seed, frame index). The manifest records the seed, git hash, yaml sha256 and
+    the families.
+- **Check before the full run.** Generate about 100 frames and send them over. On Linux,
+  `python -m models.rgb_ice.evaluate`'s reader and `test_labels_agree_with_projection`-style checks confirm the
+  conventions.
+
+### 14.6 Runtime (after §12's terrain-risk runner)
+- **`RgbIceSensor` on the Go2.**
+  - Every 1 / rate_hz s: render, read back, and run `go2_rgb_ice` on a CPU worker. Input [1, 3, 180, 320] = pixel /
+    255, row 0 at the top.
+  - `probs[0, 1]` is the 45 × 80 P(visible ice) map.
+- **Projection.** Project the 47 × 37 window points (heights from §12.1's rays) and apply the view and occlusion tests
+  (§14.4). Read P bilinearly with the yaml's half-pixel rule.
+- **`IceMemoryMap`.** A `Dictionary<(int, int), cell>` with the rules of yaml `rgb_ice.memory`:
+  - points are processed in window order (row j, then i);
+  - it resets with the robot.
+- **Ice source** for the terrain-risk input:
+  - `Privileged`: `KindAt == 1` at the ray hit;
+  - `Rgb`: memory P > `rgb_ice.threshold`;
+  - `Off`.
+
+  This is a HUD toggle. Optionally, add a small camera inset with the probability overlay.
+- **Pilot (optional).** `PilotToolbox`'s ice list can come from the memory map instead of `FrictionZones.SamplePatches`,
+  so it stops being privileged.
+
+### 14.7 Verification and evaluation
+- **Parity (EditMode)** against `experiments/w3_reference/go2_rgb_ice.json`, written by
+  `export/export_rgb_onnx.py --reference_split`:
+  - ONNX `probs` within 1e-5;
+  - `observed` exact; `p_observed` and `range` within 1e-5;
+  - `memory_p` and `ice_channel` exact after each of the consecutive frames.
+- **Camera convention.** Put a small red quad at a known world point. It must appear at the pixel that
+  `models/rgb_ice/camera.py` predicts (±1 px), upright in the PNG, and the label ray of that pixel must hit it.
+- **Closed loop: `BMB/Eval/RGB ice`** (after §12 and §14.6).
+  - v1 and v2 on ice levels like `ice_test` (half of the ice hidden), with the held-out appearance families.
+  - Arms: `none`, `privileged`, `rgb`, and `colour` (the HSV box from `experiments/w9_rgb_ice/results.json`).
+  - 1000 steps, one command per episode, pairing as in §13.2.
+  - Output as §13.2's `per_env.csv`, with `mode` = arm, `terrain` = `unity_ice`, and the
+    `falls_ice_none / visible / hidden` columns: the ice kind under any foot in the second before the fall.
+
+### 14.8 Round 2 data (written 2026-12-12, after round 1)
+**Why.** Round 1 is described in `experiments/w9_rgb_ice/README.md`, Results.
+- It passes the offline primary rule.
+- On held-out appearances it fires on 12 % of ground points, so it slows 34 % of the time where the privileged flag
+  slows 19 %.
+- The sample sheets (`experiments/w9_rgb_ice/samples_*.png`) show four failure modes:
+  - dark, shadowed ground read as ice;
+  - pale sand or whitish ground strips read as ice;
+  - some "visible" ice nearly invisible under strong light;
+  - narrow walking coverage. Train had 32 walking episodes in 2 families (tiles, speckle), and val's walking frames
+    were all `tiles`.
+
+**Generator changes.** They apply to every round-2 split. Round 1's `test` and `test_appearance` stay as they are and
+are not regenerated.
+1. **Light** (`AppearanceRandomizer`):
+   - elevation 5–80°, with 30 % of levels at 5–20° (long shadows);
+   - intensity 0.25–1.5, with 30 % of levels ≤ 0.5;
+   - colour temperature 2700–9000 K;
+   - ambient 0.05–0.6.
+
+   Write the frame's light into `frames.jsonl` as
+   `"light": {"elevation_deg", "azimuth_deg", "intensity", "kelvin", "ambient"}`.
+2. **Hard negatives.** These are labelled ground. Use Poisson(3) per tile instead of 1.5:
+   - **pale matte patches** in the colours of ice without its gloss: sand, white, light grey, pale blue (luminance
+     0.6–0.95, smoothness ≤ 0.3);
+   - **dark glossy patches** that look wet: luminance 0.05–0.3, smoothness ≥ 0.8;
+   - the round-1 distractors (blue or white paint, glossy dry ground), kept;
+   - in 20 % of tiles, a ground tint drawn from the ice colour range (light blue to white to grey).
+3. **Visible ice must be visible.**
+   - The ice colour after alpha blending must differ from the ground tint under it by ΔE (CIELAB) ≥ 12. Redraw the
+     patch's material until it does.
+   - Write per frame `"ice_contrast"`: the mean |ΔRGB| (0–255, mean over channels) between ice-labelled pixels and
+     ground-labelled pixels within 3 px of them; −1 if the frame has no ice pixels.
+4. **Walking coverage.**
+   - Every training family gets the same number of episodes, one family per episode (a new level and appearance for
+     each episode), and the policy alternates v1 / v2.
+   - A fall ends an episode. Keep going until each family has its count.
+5. **Families.**
+   - Training families are unchanged: checker, noise, speckle, tiles.
+   - Round 1's held-out families (cells, stripes, and its "+light" range) stay out of round-2 training.
+   - **Two new held-out families**, used only by `r2_test_appearance2`: `hex` (hexagonal pavers with grout lines) and
+     `planks` (board-like stripes with grain noise). Both are procedural, like the others.
+   - Nobody looks at `r2_test_appearance2` images before the Linux evaluation has run. Linux will only run
+     `check_data` (numbers) on it first.
+
+**Splits.** Write each to `logs/rgb_data/r2_<split>/`, in the same format as round 1 plus `light` and `ice_contrast`.
+
+| split | seed | posed frames | walking episodes (15 s, 75 frames) | hidden ice | appearance | light |
+|---|---:|---:|---:|---:|---|---|
+| `r2_train` | 21 | 20 000 | 200 (50 per family) | 0 | training families | round-2 range |
+| `r2_val` | 22 | 2 000 | 40 (10 per family) | 0 | training families | round-2 range |
+| `r2_test_dim` | 23 | 0 | 60 (15 per family) | 0.5 | training families | only the dim tail: elevation 5–20° or intensity ≤ 0.5 |
+| `r2_test_appearance2` | 24 | 1 000 | 120 (60 per family) | 0.5 | `hex`, `planks` | round-2 range |
+| `r2_check` | 25 | 60 | 4 (one per family) | 0.5 | training families | round-2 range |
+
+- That is about 55 000 frames, roughly 2.5 GB zipped.
+- Zip all five together. `r2_check` is a quick look at the new fields; there is no need to wait for Linux before the
+  full run, since round 1 already confirmed the conventions.
+- Push the §14 generator code (round 1's commit 65eaaa4) and these changes to `unity-game`. The manifests record the
+  commit.
+- §14.7's closed loop (`BMB/Eval/RGB ice`) then uses the round-2 held-out families (`hex`, `planks`), whichever model
+  wins round 2.
+
+### 14.9 Round 3 test data (written 2026-12-12, after round 2)
+**Why.**
+- Round 2's model (trained on round-2 data only) is better than round 1's on round-2 renders. It is worse on round 1's
+  own renders, and its kept-slowdown test was too small to decide. Results: `experiments/w9_rgb_ice/README.md`.
+- Round 3 trains one model on both rounds' training data, on Linux, with no new training data.
+- It needs **one fresh held-out test split** (`r2_test_appearance2` has now decided once), large enough for the
+  non-inferiority test, with **both rendering styles** in it.
+
+**Generator changes.**
+1. **Two new held-out families**, used only by `r3_test`. Both are procedural, like the others:
+   - `bricks`: running-bond bricks with mortar lines in a third colour, and a per-brick colour jitter;
+   - `marble`: low-frequency fractal noise with thin dark or light veins.
+
+   Neither is used in any other split. Nobody looks at `r3_test` images before the Linux evaluation has run; Linux runs
+   only `check_data` (numbers) on it first.
+2. **A per-level style**, alternating level by level:
+   - `r1`: round 1's `Apply` path with the family given by the caller. That is `ApplyIce` (no contrast floor),
+     `ApplyLight(heldOut: false)` (round 1's training light range) and round 1's distractors.
+   - `r2`: round 2's `Apply2` with `LightMode.Round2`. That gives the wide light, hard negatives, tinted tiles and the
+     ΔE ≥ 12 contrast floor.
+
+   Write per frame `"style": "r1" | "r2"`. Write `light` and `ice_contrast` for both styles; round 1's light is drawn
+   too, it just was not recorded then.
+3. Otherwise as §14.8:
+   - one family and one style per walking episode;
+   - v1 / v2 alternate;
+   - a fall ends an episode and the episode is redone until the quota is met;
+   - partial episodes are kept.
+
+**Splits** (written to `logs/rgb_data/r3_<split>/`):
+
+| split | seed | posed frames | walking episodes (15 s, 75 frames) | hidden ice | families | style |
+|---|---:|---:|---:|---:|---|---|
+| `r3_test` | 31 | 1 000 (half per family, half per style) | **400**: 100 per family × style | 0.5 | `bricks`, `marble` | `r1` / `r2`, alternating |
+| `r3_check` | 35 | 60 | 4 (one per training family, styles alternating) | 0.5 | training families | `r1` / `r2` |
+
+- That is about 31 000 frames, roughly 1.6 GB.
+- Put both splits in one archive. A tar is fine; say so in the name (`rgb_round3.tar`).
+- The manifest adds `"round": 3` and `episodes_by_family_style`.
+- Push the generator changes to `unity-game`.

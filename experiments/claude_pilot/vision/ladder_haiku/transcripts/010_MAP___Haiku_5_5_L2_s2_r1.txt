@@ -1,0 +1,33 @@
+# run 10: MAP · Haiku 5.5 | level 2 layout 2 rep 1
+# level 2 (Steps), seed 2: goal (11.7, -0.8); stairs 2×6 cm, 3.4 m wide at (3.9, -0.4); push (0.0, -0.4) m/s at 8.6 m
+# outcome reached, success True, score 100, falls 1, orders 6, vetoes 0, halts 0, alarms 5, calls 8, sim 60 s, wall 27 s
+
+[EVENT ] Claude (claude-haiku-5-5, effort low) takes the controls
+[RESULT] observation
+[THINK ] I've got stairs coming up at x=3.9, about 6cm high and 2.2 long. Small steps like that should be fine to walk over, so I'll head for the goal at a moderate pace and check it as I go.  
+[CALL  ] #18 walk to (11.7, 0.0) at 0.6 m/s
+[EVENT ] alarm: world-model surprise alarm (spike |z| 9 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[RESULT] alarm: world-model surprise alarm (spike |z| 9 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[EVENT ] fell: the robot fell (tilt 72 deg) and was reset to its spawn point
+[THINK ] The robot is sitting at about (3.05, -0.32) with its base low, at 0.166, and the fall risk is high. Something seems to have gone wrong, perhaps a hidden trap or ice on the stairs, and it's tilting hard. I need to stop it and get it stabilized.  
+[CALL  ] #19 stand
+[RESULT] issued: order #19: stand
+[RESULT] observation
+[THINK ] The robot tumbled and got reset to the start, with about 83 seconds left. The stairs or surface probably hide some ice or a trap, though friction reads as normal. I'll retry more carefully, moving slower and maybe taking a slightly different line, starting with a slow walk to (3.0, 0.0) to watch what happens.  
+[SAY   ] The robot fell on the stairs at about x=3 and was reset to spawn, with 83 s left. I'll retry in shorter legs at a slower speed so I can check the surface before crossing the step.
+[CALL  ] #20 walk to (2.5, 0.0) at 0.4 m/s
+[EVENT ] arrived: reached (2.5, 0.0), 0.30 m off, after 8.0 s
+[RESULT] arrived: reached (2.5, 0.0), 0.30 m off, after 8.0 s
+[THINK ] The robot is at (2.25, 0.15) with yaw -11 and is heading for the goal. I'll walk slowly to (3.5, 0.0) and observe, since the stairs begin around x≈2.8 and run to 5.0, so I'll cross them at 0.4.  
+[CALL  ] #21 walk to (5.5, 0.0) at 0.4 m/s
+[RESULT] max_wait: order #21 still running after 30.0 s
+[THINK ] I'm past the stairs at 5.15 with 44.8 seconds left, and I still need to cover 6.5 meters. I'll speed up to 0.7 to reach the goal in time.  
+[SAY   ] I'm past the stairs at (5.15, 0.08) with 45 s left and 6.5 m to go, so I'll pick up the pace to the goal.
+[CALL  ] #22 walk to (11.7, 0.0) at 0.7 m/s
+[EVENT ] disturbed: push: dv=(0.03, -0.40) m/s, |dv| 0.40
+[RESULT] disturbed: push: dv=(0.03, -0.40) m/s, |dv| 0.40
+[EVENT ] alarm: world-model surprise alarm (spike |z| 166 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[CALL  ] #23 walk to (11.7, 0.0) at 0.7 m/s
+[EVENT ] goal_reached: round 10 reached: reached the goal in 60.3 s (score 100)
+[RESULT] goal_reached: round 10 reached: reached the goal in 60.3 s (score 100)
+[EVENT ] Run ended: round ended (8 model calls)

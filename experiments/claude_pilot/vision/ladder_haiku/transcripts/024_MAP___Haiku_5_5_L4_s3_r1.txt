@@ -1,0 +1,21 @@
+# run 24: MAP · Haiku 5.5 | level 4 layout 3 rep 1
+# level 4 (Thin ice), seed 3: goal (12.1, 0.6); ice μ 0.05 r 1.3 at (3.9, 0.1); rough 3.0×3.4 m, 6 cm at (7.7, 0.6); ball 0.4 kg at 2.5 m/s from the left t = 9 s
+# outcome reached, success True, score 100, falls 0, orders 3, vetoes 0, halts 0, alarms 0, calls 5, sim 30 s, wall 15 s
+
+[EVENT ] Claude (claude-haiku-5-5, effort low) takes the controls
+[RESULT] observation
+[THINK ] I'm checking the ice patch at (3.89, 0.32): the straight run along y≈0 to x=12 would cut through it, so I need to go around. At x=3.89 the ice spans y from -1.14 to 1.78, and with a 0.6 m clearance I'd have to pass above y=2.4 or below y=-1.8. Next I'm looking at the rough patch centered at (7.6, 1.1), which covers x from 5.9 to 9.3.  I'm trying a waypoint at (3.9, -2.6), which clears the ice by about 2.92 against the 2.06 needed. The straight line from there to (12, 1.4) would cut back into the rough patch, so I'm moving the second waypoint to (10, -2.5) and then heading to (12, 1.4).  
+[SAY   ] The straight line runs through the ice patch centred at (3.89, 0.32), so I'll detour south of it.
+[CALL  ] #59 walk to (3.9, -2.6) at 0.6 m/s
+[EVENT ] disturbed: ball: thrown: 0.4 kg at 2.5 m/s, p 1.0 N·s
+[RESULT] disturbed: ball: thrown: 0.4 kg at 2.5 m/s, p 1.0 N·s
+[CALL  ] #60 walk to (10.0, -2.5) at 0.6 m/s
+[RESULT] issued: order #60: walk to (10.0, -2.5) at 0.6 m/s
+[THINK ] The ball has already hit the robot, which now sits at (3.65, -2.36) with yaw -41. The ice is at (3.77, 0.27), about 2.6 away, which is fine. The order to continue to (10, -2.5) is running, so I'll wait for the outcome.  
+[SAY   ] A ball knocked the robot off course, but it is still clear of the ice (about 2.6 m away). The walk to (10, -2.5) is running, so I'll let it continue.
+[EVENT ] arrived: reached (10.0, -2.5), 0.30 m off, after 12.3 s
+[RESULT] arrived: reached (10.0, -2.5), 0.30 m off, after 12.3 s
+[CALL  ] #61 walk to (12.0, 1.4) at 0.6 m/s
+[EVENT ] goal_reached: round 24 reached: reached the goal in 29.7 s (score 100)
+[RESULT] goal_reached: round 24 reached: reached the goal in 29.7 s (score 100)
+[EVENT ] Run ended: round ended (5 model calls)

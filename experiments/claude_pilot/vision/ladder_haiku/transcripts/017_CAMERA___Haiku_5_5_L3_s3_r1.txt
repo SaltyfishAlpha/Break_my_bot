@@ -1,0 +1,15 @@
+# run 17: CAMERA · Haiku 5.5 | level 3 layout 3 rep 1
+# level 3 (The hill), seed 3: goal (11.7, 0.1); hill 18°, rise 40 cm, 3.4 m wide at (4.3, 0.2); rough 3.0×3.4 m, 5 cm at (8.7, -0.1); push (0.0, -0.5) m/s at 5.0 m
+# outcome reached, success True, score 100, falls 0, orders 2, vetoes 0, halts 0, alarms 2, calls 4, sim 23 s, wall 9 s
+
+[EVENT ] Claude (claude-haiku-5-5, effort low) takes the controls
+[RESULT] observation  [+ camera image, 11 KB]
+[CALL  ] #38 walk to (11.7, 0.7) at 0.6 m/s
+[EVENT ] disturbed: push: dv=(0.03, -0.50) m/s, |dv| 0.50
+[RESULT] disturbed: push: dv=(0.03, -0.50) m/s, |dv| 0.50  [+ camera image, 13 KB]
+[EVENT ] alarm: world-model surprise alarm (spike |z| 136 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[SAY   ] The robot was pushed sideways but is recovering and still on course, with the goal dead ahead. I'll let the current walk continue.
+[CALL  ] #39 walk to (11.7, 0.7) at 0.6 m/s
+[EVENT ] goal_reached: round 17 reached: reached the goal in 22.7 s (score 100)
+[RESULT] goal_reached: round 17 reached: reached the goal in 22.7 s (score 100)  [+ camera image, 11 KB]
+[EVENT ] Run ended: round ended (4 model calls)

@@ -1,0 +1,14 @@
+# run 4: CAMERA · Haiku 5.5 | level 1 layout 2 rep 1
+# level 1 (Open field), seed 2: goal (12.1, -0.3); push (0.0, -0.3) m/s at 6.0 m
+# outcome reached, success True, score 100, falls 0, orders 1, vetoes 0, halts 0, alarms 2, calls 4, sim 18 s, wall 7 s
+
+[EVENT ] Claude (claude-haiku-5-5, effort low) takes the controls
+[RESULT] observation  [+ camera image, 11 KB]
+[CALL  ] #7 walk to (12.1, 0.6) at 0.8 m/s
+[EVENT ] disturbed: push: dv=(0.02, -0.30) m/s, |dv| 0.30
+[RESULT] disturbed: push: dv=(0.02, -0.30) m/s, |dv| 0.30  [+ camera image, 10 KB]
+[EVENT ] alarm: world-model surprise alarm (spike |z| 123 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[SAY   ] The walk is still running and the path ahead looks clear. I'll keep waiting for the arrival.
+[EVENT ] goal_reached: round 4 reached: reached the goal in 17.6 s (score 100)
+[RESULT] goal_reached: round 4 reached: reached the goal in 17.6 s (score 100)  [+ camera image, 10 KB]
+[EVENT ] Run ended: round ended (4 model calls)

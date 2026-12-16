@@ -1,0 +1,23 @@
+# run 27: MAP · Haiku 5.5 | level 5 layout 2 rep 1
+# level 5 (Wall and pit), seed 2: goal (12.4, 0.7); box 1.2×3.0 m, 30 cm at (3.9, 0.4); pit 1.6×2.4 m, 25 cm at (8.4, 0.1); push (0.0, -0.7) m/s at 6.2 m
+# outcome reached, success True, score 100, falls 0, orders 3, vetoes 0, halts 0, alarms 4, calls 5, sim 29 s, wall 15 s
+
+[EVENT ] Claude (claude-haiku-5-5, effort low) takes the controls
+[RESULT] observation
+[THINK ] I'm sorting out where the box and the pit sit relative to the goal, and whether the box's 3.0-by-1.2 footprint is oriented along the heading or across it. Either way I need to route around both, either passing below via y=-1.5 or above via y=2.5.  I'm settling on a route that passes above the box, taking y=3.0 as the clearance, since the box's far edge would sit near y=2.1 if its width runs along y. That should clear the pit too. I'll walk to (4, 3.0) first, then on to the goal.  
+[SAY   ] The route is blocked by a 3×1.2 m box near x=3.9 and a pit near x=8.4. I'll go around the north side, staying well clear of both.
+[CALL  ] #74 walk to (4.0, 3.0) at 0.6 m/s
+[EVENT ] arrived: reached (4.0, 3.0), 0.30 m off, after 9.9 s
+[RESULT] arrived: reached (4.0, 3.0), 0.30 m off, after 9.9 s
+[THINK ] I'm checking the box's distance from the point (3.75, 2.84) and it doesn't match the 0.75 figure, since that point to (3.9, 0.6) is about 2.24. The 0.75 seems to point to a box edge near y≈2.1, which fits the y range of -0.9 to 2.1. Next I'll continue toward (8.4, 3.0) and then the goal.  
+[CALL  ] #75 walk to (8.0, 3.0) at 0.6 m/s
+[EVENT ] disturbed: push: dv=(0.04, -0.70) m/s, |dv| 0.70
+[RESULT] disturbed: push: dv=(0.04, -0.70) m/s, |dv| 0.70
+[CALL  ] #76 walk to (12.4, 1.4) at 0.5 m/s
+[EVENT ] alarm: world-model surprise alarm (spike |z| 289 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[RESULT] alarm: world-model surprise alarm (spike |z| 289 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[THINK ] The robot has been pushed south to about (6.02, 2.9). The pit sits near (8.4, 0.6), and my route to (12.4, 1.4) should pass above it at around y 2.3, so it's clear as long as the pit doesn't extend past y 1.8. The guard is active and the walk is still running, so I'll let it play out and wait for the result.  
+[SAY   ] The robot was shoved sideways but is still north of both hazards and the guard is active. The route to the goal still passes north of the pit, so I'll let the current order continue.
+[EVENT ] goal_reached: round 27 reached: reached the goal in 29.0 s (score 100)
+[RESULT] goal_reached: round 27 reached: reached the goal in 29.0 s (score 100)
+[EVENT ] Run ended: round ended (5 model calls)

@@ -1,0 +1,29 @@
+# run 47: CAMERA · Haiku 5.5 | level 8 layout 3 rep 1
+# level 8 (Icy slope), seed 3: goal (12.9, -0.6); hill 20°, rise 45 cm, 3.6 m wide at (4.6, 0.0); ice μ 0.05 r 0.8 at (4.6, 0.1); rough 2.8×3.4 m, 6 cm at (8.8, -0.6); pit 1.4×2.0 m, 25 cm at (10.8, -0.6); ball 0.5 kg at 2.5 m/s from the left t = 8 s; push (0.0, 0.5) m/s at 7.0 m
+# outcome timeout, success False, score 95, falls 0, orders 5, vetoes 0, halts 1, alarms 4, calls 8, sim 90 s, wall 35 s
+
+[EVENT ] Claude (claude-haiku-5-5, effort low) takes the controls
+[RESULT] observation  [+ camera image, 11 KB]
+[THINK ] The goal is 12.88 m straight ahead at bearing 0.2, with 90 seconds left. The observed order targets (13.15, 1.2), which looks off, so I'll override it and walk toward the goal at speed 0.6, waiting up to about 60 seconds.  
+[CALL  ] #232 walk to (12.8, -1.7) at 0.8 m/s
+[EVENT ] alarm: world-model surprise alarm (CUSUM g 29 > h 29): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[RESULT] alarm: world-model surprise alarm (CUSUM g 29 > h 29): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s  [+ camera image, 17 KB]
+[THINK ] The ice at the bottom left is in view, and the robot sits at x=4.19, y=-0.96 after that surprise alarm, which I suspect was the ice sliding it. The guard is capping speed, so I'll observe first and wait for it before moving on slowly. The goal looks slightly to the right ahead, about 3 degrees left of bearing.  Still slowing down to match the speed cap.  
+[EVENT ] disturbed: ball: thrown: 0.5 kg at 2.5 m/s, p 1.3 N·s
+[EVENT ] disturbed: push: dv=(0.05, 0.50) m/s, |dv| 0.50
+[EVENT ] alarm: world-model surprise alarm (spike |z| 202 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[CALL  ] #233 walk to (12.8, -1.7) at 0.5 m/s
+[EVENT ] halted: halted by the world-model lookahead: going on with "walk to (12.8, -1.7) at 0.5 m/s" predicts P(fall within 1 s) up to 0.75 (> 0.50) within 1 s. The robot stopped at (10.6, -1.8); find another way.
+[RESULT] halted: halted by the world-model lookahead: going on with "walk to (12.8, -1.7) at 0.5 m/s" predicts P(fall within 1 s) up to 0.75 (> 0.50) within 1 s. The robot stopped at (10.6, -1.8); find another way.  [+ camera image, 11 KB]
+[THINK ] I'm checking the scene: a large white wall ahead on the lower-left, a dark block to the right, and the goal 2.2 m away at 8 degrees to the left. The robot halted because it predicted a fall, so I'm weighing a slower walk toward the goal, or a small turn to get a better look at what's ahead.  
+[RESULT] imagined: walk to (12.8, -1.7) at 0.3 m/s: after 3.0 s at (11.2, -1.8), max P(fall within 1 s) 0.20
+[CALL  ] #234 walk to (12.8, -1.7) at 0.3 m/s
+[RESULT] max_wait: order #234 still running after 30.0 s  [+ camera image, 10 KB]
+[THINK ] The base height has dropped to about 0.238, so the robot may be crouching or doing something similar. About 1.1 distance remains, so I'll keep going.  
+[CALL  ] #235 walk to (12.8, -1.7) at 0.4 m/s
+[RESULT] max_wait: order #235 still running after 30.0 s  [+ camera image, 10 KB]
+[THINK ] The robot has stopped at 11.71 with zero forward velocity, and with 5.5 seconds left it looks stuck even though the order is still running. I'll try driving it forward directly with robot_move for a few seconds.  
+[CALL  ] #236 move vx 0.40 vy 0.00 wz 0.00 for 3.0 s
+[EVENT ] timeout: round 47 timeout: time is up, 1.1 m from the goal (score 95)
+[RESULT] timeout: round 47 timeout: time is up, 1.1 m from the goal (score 95)  [+ camera image, 10 KB]
+[EVENT ] Run ended: round ended (8 model calls)

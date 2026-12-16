@@ -1,0 +1,16 @@
+# run 8: MAP · Haiku 5.5 | level 2 layout 1 rep 1
+# level 2 (Steps), seed 1: goal (12.0, -0.3); stairs 2×6 cm, 3.4 m wide at (3.8, 0.0); push (0.0, 0.4) m/s at 8.6 m
+# outcome reached, success True, score 100, falls 0, orders 2, vetoes 0, halts 0, alarms 3, calls 4, sim 18 s, wall 8 s
+
+[EVENT ] Claude (claude-haiku-5-5, effort low) takes the controls
+[RESULT] observation
+[THINK ] I'm noting stairs ahead at x=3.7, about 6cm high and 3.4 wide. Walking straight over them should be fine, so I'll just head to the goal at speed 0.8.  
+[CALL  ] #14 walk to (12.0, 0.5) at 0.8 m/s
+[EVENT ] disturbed: push: dv=(-0.03, 0.40) m/s, |dv| 0.40
+[RESULT] disturbed: push: dv=(-0.03, 0.40) m/s, |dv| 0.40
+[EVENT ] alarm: world-model surprise alarm (spike |z| 135 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[SAY   ] The robot was pushed sideways but is still on course, 3.4 m from the goal. Continuing the walk.
+[CALL  ] #15 walk to (12.0, 0.5) at 0.7 m/s
+[EVENT ] goal_reached: round 8 reached: reached the goal in 17.8 s (score 100)
+[RESULT] goal_reached: round 8 reached: reached the goal in 17.8 s (score 100)
+[EVENT ] Run ended: round ended (4 model calls)

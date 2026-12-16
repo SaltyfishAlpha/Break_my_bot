@@ -35,15 +35,15 @@ namespace BMB
         [SerializeField] bool veto = true;
         [Tooltip("Veto when the imagined P(fall within 1 s) exceeds this")]
         [Range(0f, 1f)] [SerializeField] float vetoFallProb = 0.5f;
-        [Tooltip("On a world-model surprise alarm, cap the command to the cautious gait (policies.v2.cautious_gait)")]
+        [Tooltip("On a world-model surprise alarm, cap the command to the cautious gait (policies.v2.cautious_gait); v2 only")]
         [SerializeField] bool guard = true;
 
         bool subscribed;
         int nextOrderId = 1;
         long attention;
         bool lastFallHandled;
-        double guardUntil = double.NegativeInfinity;
         Vector2 cautiousGait = new Vector2(0.3f, 0.5f);
+        AlarmResponseMode playerMode;
 
         /// <summary>The pilot in the scene (play mode) or the last one configured (headless runs).</summary>
         public static ClaudePilot Active { get; private set; }
@@ -80,15 +80,30 @@ namespace BMB
             {
                 SettingsChanges += guard != value ? 1 : 0;
                 guard = value;
+                if (Engaged)
+                    ApplyGuardMode();
             }
         }
+
+        /// <summary>
+        /// The policies the guard acts on. Experiment 1 in Unity (experiments/w8_closed_loop/unity): the 2 s cautious hold
+        /// after an alarm cost v1 5.3-5.6 pp of survival after pushes and helped it in no pre-registered test, while v2 was
+        /// not hurt (mu 0.05: +7.2 pp vs none). So v1 walks without it; the setting stays on and applies when v2 drives.
+        /// </summary>
+        public static bool GuardSuitsPolicy(string variant) => variant == "v2";
+
+        /// <summary>The guard is switched on and suits the robot's policy.</summary>
+        bool GuardOn => guard && controller != null && GuardSuitsPolicy(controller.Variant);
 
         /// <summary>Counts changes of the veto / guard settings (a round records whether they changed during it).</summary>
         public int SettingsChanges { get; private set; }
 
-        /// <summary>The cautious-gait cap is on (guard enabled and a surprise alarm within the hold time).</summary>
-        public bool GuardActive => guard && Engaged && Now < guardUntil;
-        public float GuardSecondsLeft => GuardActive ? (float)(guardUntil - Now) : 0f;
+        /// <summary>
+        /// The cautious-gait cap is on (guard enabled, a v2 robot and a surprise alarm within the hold time). The guard is the
+        /// controller's <see cref="AlarmResponse"/> in Hold mode while the pilot is engaged (docs/unity_handoff.md §13.1).
+        /// </summary>
+        public bool GuardActive => GuardOn && Engaged && controller.Response.IsCautious(controller.EpisodeStep);
+        public float GuardSecondsLeft => GuardActive ? controller.Response.SecondsLeft(controller.EpisodeStep) : 0f;
 
         /// <summary>The last imagination (imagine tool or veto check), for the view and the HUD.</summary>
         public PilotImagined LastImagined { get; private set; }
@@ -102,6 +117,11 @@ namespace BMB
         WorldModelDreamer lookDreamer;
         int lookOrderId;
         public bool Engaged { get; private set; }
+        /// <summary>
+        /// The pilot works from the robot's camera, not the level's records: the observation lists no obstacles or ice, and what the
+        /// player painted or placed is reported without where or how much. Set by the in-game agent in camera mode.
+        /// </summary>
+        public bool CameraOnly { get; set; }
         /// <summary>The current order, or the last one (check <see cref="PilotOrder.Running"/>); null before the first.</summary>
         public PilotOrder Order { get; private set; }
         /// <summary>Goal the pilot is trying to reach (Isaac world x, y), set by the challenge; null = none.</summary>
@@ -140,6 +160,7 @@ namespace BMB
             Imagination = new PilotImagination(this);
             Subscribe();
             Active = this;
+            PilotThoughts.Instance.Attach(this);   // code-built setups (headless, tests) never get OnEnable
         }
 
         void OnEnable()
@@ -148,6 +169,7 @@ namespace BMB
             Imagination ??= new PilotImagination(this);
             Subscribe();
             Active = this;
+            PilotThoughts.Instance.Attach(this);
         }
 
         void OnDisable()
@@ -155,6 +177,7 @@ namespace BMB
             if (Engaged)
                 Release();
             Unsubscribe();
+            PilotThoughts.Instance.Detach();
             if (Active == this)
                 Active = null;
         }
@@ -205,6 +228,8 @@ namespace BMB
             if (gait != null)
                 cautiousGait = new Vector2(gait.MaxLinVel, gait.MaxAngVel);
             controller.CommandOverride = Vector3.zero;
+            playerMode = controller.Response.Mode;
+            ApplyGuardMode();
             Record("pilot", "AI pilot has control");
         }
 
@@ -216,6 +241,7 @@ namespace BMB
             Finish(PilotOrderState.Released, "control handed back");
             Engaged = false;
             controller.CommandOverride = null;
+            controller.Response.Mode = playerMode;
             Record("pilot", "control back to the player");
             Raise("released", "control handed back to the player");
         }
@@ -233,7 +259,7 @@ namespace BMB
             Order = order;
             var note = string.IsNullOrEmpty(order.Note) ? "" : $" — {order.Note}";
             Record("pilot", $"#{order.Id} {order.Describe()}{note}");
-            controller.CommandOverride = Guarded(CurrentCommand());
+            controller.CommandOverride = CurrentCommand();
             OrdersIssued++;
             OrderChanged?.Invoke(this, order);
             return order;
@@ -254,7 +280,11 @@ namespace BMB
         /// <summary>The cautious gait: |(vx, vy)| ≤ max_lin_vel, |wz| ≤ max_ang_vel.</summary>
         public Vector3 CautiousCap(Vector3 command) => PilotDrive.Cautious(command, cautiousGait.x, cautiousGait.y);
 
-        Vector3 Guarded(Vector3 command) => GuardActive ? CautiousCap(command) : command;
+        void ApplyGuardMode()
+        {
+            controller.Response.Mode = GuardOn ? AlarmResponseMode.Hold : AlarmResponseMode.Off;
+            controller.Response.HoldSeconds = GuardHoldSeconds;
+        }
 
         /// <summary>The command the pilot wants now (before any safety cap), from the current order.</summary>
         public Vector3 CurrentCommand()
@@ -286,7 +316,7 @@ namespace BMB
                 else if (Order.Kind == PilotOrderKind.Move && Order.Elapsed(Now) >= Order.Seconds)
                     Complete(PilotOrderState.Done, "done", $"moved for {Order.Seconds:F1} s");
             }
-            c.CommandOverride = Guarded(CurrentCommand());
+            c.CommandOverride = CurrentCommand();
         }
 
         void Update()
@@ -347,7 +377,7 @@ namespace BMB
         double lastAlarmRaised = double.NegativeInfinity;
 
         /// <summary>
-        /// The world model was surprised (ice, a push, a trap): with the guard on, hold the cautious gait for
+        /// The world model was surprised (ice, a push, a trap): with the guard on (v2), hold the cautious gait for
         /// <see cref="GuardHoldSeconds"/> (each alarm extends it). The pilot is told at most once per hold time.
         /// </summary>
         void OnSurpriseAlarm(Go2Controller c, WorldModelMonitor m)
@@ -357,16 +387,14 @@ namespace BMB
             var d = m.Detector;
             var what = d.Spike ? $"spike |z| {d.SpikeStat:0} > {d.Params.SpikeZ:0} in base velocity" : $"CUSUM g {d.GPeak:0} > h {d.Params.H:0}";
             Alarms++;
-            var fresh = !GuardActive;
-            if (guard)
-                guardUntil = Now + GuardHoldSeconds;
-            if (guard && fresh)
+            // The controller's response already extended the hold; fresh = not cautious during this step.
+            var fresh = !c.Response.IsCautious(m.EpisodeStep);
+            if (GuardOn && fresh)
                 Record("pilot", $"guard: surprise alarm, cautious gait (≤ {cautiousGait.x:0.0} m/s) for {GuardHoldSeconds:0} s");
-            c.CommandOverride = Guarded(CurrentCommand());
             if (Now - lastAlarmRaised < GuardHoldSeconds)
                 return;
             lastAlarmRaised = Now;
-            var cap = guard ? $"; the guard caps speed at {cautiousGait.x:0.0} m/s for {GuardHoldSeconds:0} s" : "";
+            var cap = GuardOn ? $"; the guard caps speed at {cautiousGait.x:0.0} m/s for {GuardHoldSeconds:0} s" : "";
             Raise("alarm", $"world-model surprise alarm ({what}): the robot is not moving as predicted (ice, a push or a trap?){cap}");
         }
 
@@ -411,7 +439,7 @@ namespace BMB
         {
             if (!Engaged || Ignored(e.Type))
                 return;
-            Raise("disturbed", $"{e.Type}: {PilotToolbox.PilotDetail(e)}");
+            Raise("disturbed", $"{e.Type}: {PilotToolbox.PilotDetail(e, CameraOnly)}");
         }
 
         /// <summary>Something worth a new decision happened.</summary>

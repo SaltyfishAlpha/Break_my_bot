@@ -1,0 +1,62 @@
+using System.Collections.Generic;
+
+namespace BMB
+{
+    /// <summary>
+    /// robot_interface.yaml → rgb_ice: the front-camera visible-ice segmentation model (W9). Python reader:
+    /// models/rgb_ice/; Unity-side description: docs/unity_handoff.md §14.
+    /// </summary>
+    public sealed class RgbIceSpec
+    {
+        public RgbCameraSpec Camera { get; set; }
+        public float RateHz { get; set; }
+        public List<string> Classes { get; set; }
+        public RgbProjectionSpec Projection { get; set; }
+        public RgbMemorySpec Memory { get; set; }
+        /// <summary>P(visible ice) above this is "ice" in the memory (yaml rgb_ice.threshold).</summary>
+        public double Threshold { get; set; }
+        public PosedFramesSpec PosedFrames { get; set; }
+    }
+
+    public sealed class RgbCameraSpec
+    {
+        public string MountLink { get; set; }
+        public float[] MountXyz { get; set; }
+        public float[] MountRpy { get; set; }
+        public int Width { get; set; }
+        public int Height { get; set; }
+        public float HfovDeg { get; set; }
+        public float NearM { get; set; }
+
+        /// <summary>Unity's Camera.fieldOfView is vertical: 2 atan(tan(hfov/2) · H / W) (88.51° for 120°, 320 × 180).</summary>
+        public float VerticalFovDeg =>
+            2f * UnityEngine.Mathf.Atan(UnityEngine.Mathf.Tan(HfovDeg * 0.5f * UnityEngine.Mathf.Deg2Rad) * Height / Width) * UnityEngine.Mathf.Rad2Deg;
+    }
+
+    public sealed class RgbProjectionSpec
+    {
+        /// <summary>A window point is occluded if a ray from the camera hits closer than range − (tol[0] + tol[1] · range).</summary>
+        public float[] OcclusionTolM { get; set; }
+    }
+
+    /// <summary>Doubles on purpose: cell keys are round(x / res) and must agree with the Python reference (float64) at cell borders.</summary>
+    public sealed class RgbMemorySpec
+    {
+        public double Res { get; set; }
+        public double MaxAgeS { get; set; }
+    }
+
+    public sealed class PosedFramesSpec
+    {
+        public float[] Quantiles { get; set; }
+        public PoseQuantiles V1 { get; set; }
+        public PoseQuantiles V2 { get; set; }
+    }
+
+    public sealed class PoseQuantiles
+    {
+        public float[] BaseHeightM { get; set; }
+        public float[] RollDeg { get; set; }
+        public float[] PitchDeg { get; set; }
+    }
+}

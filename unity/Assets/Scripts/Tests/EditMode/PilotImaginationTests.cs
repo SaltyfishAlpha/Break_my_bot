@@ -141,6 +141,24 @@ namespace BMB.Tests
         }
 
         [Test]
+        public void Guard_acts_on_v2_only()
+        {
+            // Experiment 1 in Unity: the 2 s hold after an alarm hurt v1 after pushes, so a v1 pilot keeps the setting
+            // but gets no cautious hold.
+            Assert.IsTrue(ClaudePilot.GuardSuitsPolicy("v2"));
+            Assert.IsFalse(ClaudePilot.GuardSuitsPolicy("rough"));
+            world = HeadlessWorld.Create();
+            var robot = world.AddRobot("rough", Vector3.zero);
+            var pilot = AddPilot(robot);
+            world.Run(0.5f);
+            pilot.Engage();
+            Assert.IsTrue(pilot.Guard, "the setting stays on");
+            Assert.AreEqual(AlarmResponseMode.Off, robot.Response.Mode, "no cautious hold for v1");
+            Assert.IsFalse(pilot.GuardActive);
+            pilot.Release();
+        }
+
+        [Test]
         public void Surprise_alarm_slows_the_pilot_and_ends_the_wait()
         {
             world = HeadlessWorld.Create();
@@ -165,8 +183,9 @@ namespace BMB.Tests
             Assert.IsTrue(pilot.GuardActive);
             Assert.IsTrue(result.observation.guard_active);
             world.Run(0.05f);
-            var cmd = robot.CommandOverride.Value;
+            var cmd = robot.Command;  // the controller's alarm response caps the pilot's command
             Assert.LessOrEqual(new Vector2(cmd.x, cmd.y).magnitude, 0.3f + 1e-5f, "cautious gait");
+            Assert.AreEqual(AlarmResponseMode.Hold, robot.Response.Mode);
             Assert.AreEqual("running", pilot.Order.State.ToString().ToLowerInvariant(), "the order goes on, slower");
 
             // Off the ice the cap lifts once no alarm came for the hold time.
@@ -174,6 +193,10 @@ namespace BMB.Tests
             world.Run(ClaudePilot.GuardHoldSeconds + 3f);
             Assert.IsFalse(pilot.GuardActive);
             Assert.AreEqual(0.8f, robot.CommandOverride.Value.x, 0.05f);
+            Assert.AreEqual(0.8f, robot.Command.x, 0.05f);
+
+            pilot.Release();
+            Assert.AreEqual(AlarmResponseMode.Off, robot.Response.Mode, "the player's setting is back");
         }
     }
 }

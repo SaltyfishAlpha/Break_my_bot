@@ -166,7 +166,8 @@ namespace BMB.Tests
             var ui = world.Add(new GameObject("UI")).AddComponent<GameUI>();
             ui.Bind(root, manager, commands, null, pilot);
             ui.Refresh();
-            Assert.AreEqual(DisplayStyle.None, root.Q("pilot-card").style.display.value, "hidden until the pilot is used");
+            Assert.AreEqual(DisplayStyle.Flex, root.Q("pilot-card").style.display.value, "always shown while a pilot exists: it carries the in-game agent's launcher");
+            Assert.AreEqual("PLAYER DRIVING", root.Q<Label>("pilot-mode").text);
 
             challenge.Begin(new Vector2(5f, 0f), timeLimit: 60f);
             pilot.Toolbox.WalkTo(5f, 0f, 0.6f, "straight ahead, nothing in the way");
@@ -179,7 +180,7 @@ namespace BMB.Tests
             StringAssert.Contains(" m · ", root.Q<Label>("pilot-goal").text);
             StringAssert.EndsWith(" s", root.Q<Label>("pilot-time").text);
             var buttons = root.Q("pilot-buttons").Query<Button>().ToList();
-            Assert.AreEqual(3, buttons.Count);
+            Assert.AreEqual(6, buttons.Count, "take control, veto, guard, run Claude API, model preset, vision");
             Assert.IsTrue(buttons[1].ClassListContains("on"), "veto on by default");
 
             pilot.Guard = false;

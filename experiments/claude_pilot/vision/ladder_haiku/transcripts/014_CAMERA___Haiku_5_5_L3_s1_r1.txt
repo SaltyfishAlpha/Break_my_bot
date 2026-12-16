@@ -1,0 +1,16 @@
+# run 14: CAMERA · Haiku 5.5 | level 3 layout 1 rep 1
+# level 3 (The hill), seed 1: goal (12.4, 0.8); hill 18°, rise 40 cm, 3.4 m wide at (4.5, 0.6); rough 3.0×3.4 m, 5 cm at (8.8, 0.3); push (0.0, 0.5) m/s at 5.0 m
+# outcome reached, success True, score 100, falls 0, orders 2, vetoes 0, halts 0, alarms 3, calls 4, sim 26 s, wall 11 s
+
+[EVENT ] Claude (claude-haiku-5-5, effort low) takes the controls
+[RESULT] observation  [+ camera image, 10 KB]
+[THINK ] The robot reports it's standing at the ramp edge, and the picture shows checkered ground with a slight rise ahead that could be the ramp. The goal is 12.4 m straight ahead, so I'll walk there at a moderate pace and keep monitoring.  
+[CALL  ] #32 walk to (12.4, 1.1) at 0.6 m/s
+[EVENT ] disturbed: push: dv=(-0.01, 0.50) m/s, |dv| 0.50
+[RESULT] disturbed: push: dv=(-0.01, 0.50) m/s, |dv| 0.50  [+ camera image, 13 KB]
+[EVENT ] alarm: world-model surprise alarm (spike |z| 151 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[THINK ] I'm pushing ahead and continuing the walk. There might be something dark up ahead, possibly ice or a dip, so I'll keep moving but stay alert.  
+[CALL  ] #33 walk to (12.4, 1.1) at 0.5 m/s
+[EVENT ] goal_reached: round 14 reached: reached the goal in 26.2 s (score 100)
+[RESULT] goal_reached: round 14 reached: reached the goal in 26.2 s (score 100)  [+ camera image, 11 KB]
+[EVENT ] Run ended: round ended (4 model calls)

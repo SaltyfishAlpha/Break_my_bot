@@ -1,0 +1,286 @@
+{
+ "reference": {
+  "1": {
+   "planner_ok": 5,
+   "planner_n": 5,
+   "planner_sim_s": 26.2,
+   "planner_falls": 0,
+   "blind_progress": 52.56,
+   "blind_n": 5
+  },
+  "2": {
+   "planner_ok": 5,
+   "planner_n": 5,
+   "planner_sim_s": 26.76,
+   "planner_falls": 0,
+   "blind_progress": 65.72,
+   "blind_n": 5
+  },
+  "3": {
+   "planner_ok": 4,
+   "planner_n": 5,
+   "planner_sim_s": 31.080000000000002,
+   "planner_falls": 0,
+   "blind_progress": 43.54,
+   "blind_n": 5
+  },
+  "4": {
+   "planner_ok": 5,
+   "planner_n": 5,
+   "planner_sim_s": 27.339999999999996,
+   "planner_falls": 0,
+   "blind_progress": 26.939999999999998,
+   "blind_n": 5
+  },
+  "5": {
+   "planner_ok": 5,
+   "planner_n": 5,
+   "planner_sim_s": 30.68,
+   "planner_falls": 0,
+   "blind_progress": 26.439999999999998,
+   "blind_n": 5
+  },
+  "6": {
+   "planner_ok": 5,
+   "planner_n": 5,
+   "planner_sim_s": 32.86,
+   "planner_falls": 0,
+   "blind_progress": 15.680000000000001,
+   "blind_n": 5
+  },
+  "7": {
+   "planner_ok": 3,
+   "planner_n": 5,
+   "planner_sim_s": 41.9,
+   "planner_falls": 0,
+   "blind_progress": 18.4,
+   "blind_n": 5
+  },
+  "8": {
+   "planner_ok": 2,
+   "planner_n": 5,
+   "planner_sim_s": 19.119999999999997,
+   "planner_falls": 0,
+   "blind_progress": 28.759999999999998,
+   "blind_n": 5
+  },
+  "9": {
+   "planner_ok": 1,
+   "planner_n": 5,
+   "planner_sim_s": 40.94,
+   "planner_falls": 3,
+   "blind_progress": 15.98,
+   "blind_n": 5
+  },
+  "10": {
+   "planner_ok": 2,
+   "planner_n": 5,
+   "planner_sim_s": 63.760000000000005,
+   "planner_falls": 4,
+   "blind_progress": 12.86,
+   "blind_n": 5
+  }
+ },
+ "haiku": {
+  "1": {
+   "MAP": {
+    "ok": 3,
+    "n": 3,
+    "score": 100.0,
+    "falls": 0,
+    "calls": 4.0,
+    "sim_s": 20.76666666666667,
+    "alarms": 11
+   },
+   "CAMERA": {
+    "ok": 3,
+    "n": 3,
+    "score": 100.0,
+    "falls": 0,
+    "calls": 4.0,
+    "sim_s": 18.933333333333334,
+    "alarms": 9
+   }
+  },
+  "2": {
+   "MAP": {
+    "ok": 3,
+    "n": 3,
+    "score": 100.0,
+    "falls": 1,
+    "calls": 5.333333333333333,
+    "sim_s": 33.766666666666666,
+    "alarms": 12
+   },
+   "CAMERA": {
+    "ok": 3,
+    "n": 3,
+    "score": 100.0,
+    "falls": 0,
+    "calls": 4.0,
+    "sim_s": 20.03333333333333,
+    "alarms": 11
+   }
+  },
+  "3": {
+   "MAP": {
+    "ok": 2,
+    "n": 3,
+    "score": 77.26666666666667,
+    "falls": 1,
+    "calls": 14.666666666666666,
+    "sim_s": 25.5,
+    "alarms": 10
+   },
+   "CAMERA": {
+    "ok": 3,
+    "n": 3,
+    "score": 100.0,
+    "falls": 0,
+    "calls": 4.0,
+    "sim_s": 24.066666666666666,
+    "alarms": 9
+   }
+  },
+  "4": {
+   "MAP": {
+    "ok": 3,
+    "n": 3,
+    "score": 100.0,
+    "falls": 0,
+    "calls": 5.0,
+    "sim_s": 25.766666666666666,
+    "alarms": 0
+   },
+   "CAMERA": {
+    "ok": 3,
+    "n": 3,
+    "score": 100.0,
+    "falls": 0,
+    "calls": 5.333333333333333,
+    "sim_s": 37.36666666666667,
+    "alarms": 23
+   }
+  },
+  "5": {
+   "MAP": {
+    "ok": 2,
+    "n": 3,
+    "score": 92.89999999999999,
+    "falls": 0,
+    "calls": 8.333333333333334,
+    "sim_s": 51.300000000000004,
+    "alarms": 12
+   },
+   "CAMERA": {
+    "ok": 1,
+    "n": 3,
+    "score": 50.166666666666664,
+    "falls": 0,
+    "calls": 27.333333333333332,
+    "sim_s": 43.333333333333336,
+    "alarms": 5
+   }
+  },
+  "6": {
+   "MAP": {
+    "ok": 0,
+    "n": 3,
+    "score": 42.46666666666667,
+    "falls": 0,
+    "calls": 32.333333333333336,
+    "sim_s": 61.0,
+    "alarms": 16
+   },
+   "CAMERA": {
+    "ok": 0,
+    "n": 3,
+    "score": 52.166666666666664,
+    "falls": 1,
+    "calls": 26.333333333333332,
+    "sim_s": 82.53333333333333,
+    "alarms": 14
+   }
+  },
+  "7": {
+   "MAP": {
+    "ok": 3,
+    "n": 3,
+    "score": 100.0,
+    "falls": 0,
+    "calls": 7.666666666666667,
+    "sim_s": 38.1,
+    "alarms": 13
+   },
+   "CAMERA": {
+    "ok": 2,
+    "n": 3,
+    "score": 97.60000000000001,
+    "falls": 0,
+    "calls": 9.666666666666666,
+    "sim_s": 57.96666666666667,
+    "alarms": 26
+   }
+  },
+  "8": {
+   "MAP": {
+    "ok": 3,
+    "n": 3,
+    "score": 100.0,
+    "falls": 0,
+    "calls": 10.0,
+    "sim_s": 38.73333333333333,
+    "alarms": 7
+   },
+   "CAMERA": {
+    "ok": 0,
+    "n": 3,
+    "score": 83.03333333333335,
+    "falls": 1,
+    "calls": 14.333333333333334,
+    "sim_s": 90.0,
+    "alarms": 48
+   }
+  },
+  "9": {
+   "MAP": {
+    "ok": 0,
+    "n": 3,
+    "score": 32.833333333333336,
+    "falls": 2,
+    "calls": 33.0,
+    "sim_s": 66.5,
+    "alarms": 23
+   },
+   "CAMERA": {
+    "ok": 0,
+    "n": 3,
+    "score": 50.23333333333333,
+    "falls": 2,
+    "calls": 36.666666666666664,
+    "sim_s": 67.7,
+    "alarms": 57
+   }
+  },
+  "10": {
+   "MAP": {
+    "ok": 3,
+    "n": 3,
+    "score": 100.0,
+    "falls": 0,
+    "calls": 14.0,
+    "sim_s": 54.333333333333336,
+    "alarms": 44
+   },
+   "CAMERA": {
+    "ok": 0,
+    "n": 3,
+    "score": 55.1,
+    "falls": 3,
+    "calls": 30.666666666666668,
+    "sim_s": 79.10000000000001,
+    "alarms": 102
+   }
+  }
+ }
+}

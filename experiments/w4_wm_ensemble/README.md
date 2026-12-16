@@ -43,7 +43,7 @@ The fall head has to know about falls on ice and after pushes, which the nominal
 
 Best val BCE was 0.191 after 2 000 iterations. Val AUROC was 0.998 / 0.997 / 0.97 for h = 10 / 25 / 50 steps. The result is written to `model_fall.pt`.
 
-During joint training, the fall head overfits: val BCE climbs from 0.14 to 0.33 while train BCE falls below 0.05. The ranking stays good (AUROC about 0.97–0.999). The refit with early stopping fixes the probability calibration as well.
+During joint training, the fall head overfits: val BCE climbs from 0.14 to 0.33 while train BCE falls below 0.05. The ranking stays good (AUROC about 0.97–0.999). The refit with early stopping improves the ranking (AUROC) but not the calibration: its probabilities are 7-21 times too high (equal-mass ECE at 1 s 0.07-0.09 in distribution, against 0.013-0.041 for the jointly trained head), because the loss weights falls up to 100 times (`pos_weight`). A raw score of 0.5 stands for a true risk near 1 %. Measured on 2026-12-14 in `experiments/review_checks/README.md`; the deployed head is unchanged.
 
 ## Training notes
 - The first launch used the PETS bound penalty `0.01 · (Σ max_logvar − Σ min_logvar)` unscaled. With our NLL averaged over 37 dims and 5 members, it was about 185 times too strong, and val NLL got worse after 2 000 iterations (−2.27 → −1.77). It is now divided by E · out_dim. The broken run was deleted.

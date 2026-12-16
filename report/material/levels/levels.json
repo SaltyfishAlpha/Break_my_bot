@@ -1,0 +1,919 @@
+[
+  {
+    "level": 1,
+    "name": "Open field",
+    "seed": 1,
+    "hard_mode": false,
+    "goal": [
+      11.6724749,
+      0.2017337
+    ],
+    "description": "level 1 (Open field), seed 1: goal (11.7, 0.2); push (0.0, 0.3) m/s at 6.0 m",
+    "hazards": [],
+    "events": [
+      {
+        "kind": "push",
+        "by_time": false,
+        "at": 6.0,
+        "vec": [
+          0.0,
+          0.3
+        ],
+        "value": 0.0,
+        "seconds": 0.0,
+        "text": "push (0.0, 0.3) m/s at 6.0 m"
+      }
+    ]
+  },
+  {
+    "level": 2,
+    "name": "Steps",
+    "seed": 1,
+    "hard_mode": false,
+    "goal": [
+      12.0231962,
+      -0.299473852
+    ],
+    "description": "level 2 (Steps), seed 1: goal (12.0, -0.3); stairs 2×6 cm, 3.4 m wide at (3.8, 0.0); push (0.0, 0.4) m/s at 8.6 m",
+    "hazards": [
+      {
+        "kind": "stairs",
+        "centre": [
+          3.75716949,
+          -0.0414535627
+        ],
+        "size": [
+          2.2,
+          3.4
+        ],
+        "radius": 0.0,
+        "height": 0.06,
+        "mu": 0.0,
+        "steps": 2,
+        "slope_deg": 0.0
+      }
+    ],
+    "events": [
+      {
+        "kind": "push",
+        "by_time": false,
+        "at": 8.6,
+        "vec": [
+          0.0,
+          0.4
+        ],
+        "value": 0.0,
+        "seconds": 0.0,
+        "text": "push (0.0, 0.4) m/s at 8.6 m"
+      }
+    ]
+  },
+  {
+    "level": 3,
+    "name": "The hill",
+    "seed": 1,
+    "hard_mode": false,
+    "goal": [
+      12.3739176,
+      0.799318552
+    ],
+    "description": "level 3 (The hill), seed 1: goal (12.4, 0.8); hill 18°, rise 40 cm, 3.4 m wide at (4.5, 0.6); rough 3.0×3.4 m, 5 cm at (8.8, 0.3); push (0.0, 0.5) m/s at 5.0 m",
+    "hazards": [
+      {
+        "kind": "ramp",
+        "centre": [
+          4.529473,
+          0.555226743
+        ],
+        "size": [
+          3.46214676,
+          3.4
+        ],
+        "radius": 0.0,
+        "height": 0.4,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 18.0
+      },
+      {
+        "kind": "rough",
+        "centre": [
+          8.819455,
+          0.3192345
+        ],
+        "size": [
+          3.0,
+          3.4
+        ],
+        "radius": 0.0,
+        "height": 0.05,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 0.0
+      }
+    ],
+    "events": [
+      {
+        "kind": "push",
+        "by_time": false,
+        "at": 5.0,
+        "vec": [
+          0.0,
+          0.5
+        ],
+        "value": 0.0,
+        "seconds": 0.0,
+        "text": "push (0.0, 0.5) m/s at 5.0 m"
+      }
+    ]
+  },
+  {
+    "level": 4,
+    "name": "Thin ice",
+    "seed": 1,
+    "hard_mode": false,
+    "goal": [
+      11.9246387,
+      0.298110962
+    ],
+    "description": "level 4 (Thin ice), seed 1: goal (11.9, 0.3); ice μ 0.05 r 1.3 at (3.6, -0.1); rough 3.0×3.4 m, 6 cm at (7.6, 0.4); ball 0.4 kg at 2.5 m/s from the left t = 9 s",
+    "hazards": [
+      {
+        "kind": "ice",
+        "centre": [
+          3.5578022,
+          -0.0816884041
+        ],
+        "size": [
+          0.0,
+          0.0
+        ],
+        "radius": 1.29952466,
+        "height": 0.0,
+        "mu": 0.05,
+        "steps": 0,
+        "slope_deg": 0.0
+      },
+      {
+        "kind": "rough",
+        "centre": [
+          7.57169676,
+          0.370422125
+        ],
+        "size": [
+          3.0,
+          3.4
+        ],
+        "radius": 0.0,
+        "height": 0.06,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 0.0
+      }
+    ],
+    "events": [
+      {
+        "kind": "ball",
+        "by_time": true,
+        "at": 9.0,
+        "vec": [
+          2.5,
+          1.0
+        ],
+        "value": 0.4,
+        "seconds": 0.0,
+        "text": "ball 0.4 kg at 2.5 m/s from the left t = 9 s"
+      }
+    ]
+  },
+  {
+    "level": 5,
+    "name": "Wall and pit",
+    "seed": 1,
+    "hard_mode": true,
+    "goal": [
+      12.77536,
+      0.203096583
+    ],
+    "description": "level 5 (Wall and pit), seed 1: goal (12.8, 0.2); box 1.2×3.0 m, 30 cm at (3.8, -0.1); pit 1.6×2.4 m, 25 cm at (8.3, 0.6); push (0.0, 0.7) m/s at 6.2 m",
+    "hazards": [
+      {
+        "kind": "box",
+        "centre": [
+          3.755155,
+          -0.0770563558
+        ],
+        "size": [
+          1.2,
+          3.0
+        ],
+        "radius": 0.0,
+        "height": 0.3,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 0.0
+      },
+      {
+        "kind": "pit",
+        "centre": [
+          8.26779,
+          0.607853234
+        ],
+        "size": [
+          1.6,
+          2.4
+        ],
+        "radius": 0.0,
+        "height": 0.25,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 0.0
+      }
+    ],
+    "events": [
+      {
+        "kind": "push",
+        "by_time": false,
+        "at": 6.2,
+        "vec": [
+          0.0,
+          0.7
+        ],
+        "value": 0.0,
+        "seconds": 0.0,
+        "text": "push (0.0, 0.7) m/s at 6.2 m"
+      }
+    ]
+  },
+  {
+    "level": 6,
+    "name": "Slalom",
+    "seed": 1,
+    "hard_mode": true,
+    "goal": [
+      13.8260813,
+      0.704304159
+    ],
+    "description": "level 6 (Slalom), seed 1: goal (13.8, 0.7); box 1.2×3.0 m, 40 cm at (3.0, 1.7); box 1.2×3.0 m, 40 cm at (5.8, -1.2); box 1.2×3.0 m, 40 cm at (8.8, 2.0); rough 1.2×3.6 m, 6 cm at (4.4, 0.2); rough 1.2×3.6 m, 6 cm at (7.3, 0.4); ice μ 0.05 r 1.0 at (10.6, 0.1); pit 1.4×1.8 m, 25 cm at (12.0, 0.4); payload +3.0 kg t = 5 s; push (0.0, -1.0) m/s at 5.9 m; ball 1.0 kg at 3.5 m/s from the left t = 14 s",
+    "hazards": [
+      {
+        "kind": "box",
+        "centre": [
+          2.9958365,
+          1.65455365
+        ],
+        "size": [
+          1.2,
+          3.0
+        ],
+        "radius": 0.0,
+        "height": 0.4,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 0.0
+      },
+      {
+        "kind": "box",
+        "centre": [
+          5.82285166,
+          -1.20532739
+        ],
+        "size": [
+          1.2,
+          3.0
+        ],
+        "radius": 0.0,
+        "height": 0.4,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 0.0
+      },
+      {
+        "kind": "box",
+        "centre": [
+          8.82747,
+          1.95161843
+        ],
+        "size": [
+          1.2,
+          3.0
+        ],
+        "radius": 0.0,
+        "height": 0.4,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 0.0
+      },
+      {
+        "kind": "rough",
+        "centre": [
+          4.444237,
+          0.2263906
+        ],
+        "size": [
+          1.2,
+          3.6
+        ],
+        "radius": 0.0,
+        "height": 0.06,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 0.0
+      },
+      {
+        "kind": "rough",
+        "centre": [
+          7.340482,
+          0.373926044
+        ],
+        "size": [
+          1.2,
+          3.6
+        ],
+        "radius": 0.0,
+        "height": 0.06,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 0.0
+      },
+      {
+        "kind": "ice",
+        "centre": [
+          10.6087151,
+          0.147782952
+        ],
+        "size": [
+          0.0,
+          0.0
+        ],
+        "radius": 1.0,
+        "height": 0.0,
+        "mu": 0.05,
+        "steps": 0,
+        "slope_deg": 0.0
+      },
+      {
+        "kind": "pit",
+        "centre": [
+          11.9634514,
+          0.357271671
+        ],
+        "size": [
+          1.4,
+          1.8
+        ],
+        "radius": 0.0,
+        "height": 0.25,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 0.0
+      }
+    ],
+    "events": [
+      {
+        "kind": "payload",
+        "by_time": true,
+        "at": 5.0,
+        "vec": [
+          0.0,
+          0.0
+        ],
+        "value": 3.0,
+        "seconds": 0.0,
+        "text": "payload +3.0 kg t = 5 s"
+      },
+      {
+        "kind": "push",
+        "by_time": false,
+        "at": 5.9,
+        "vec": [
+          0.0,
+          -1.0
+        ],
+        "value": 0.0,
+        "seconds": 0.0,
+        "text": "push (0.0, -1.0) m/s at 5.9 m"
+      },
+      {
+        "kind": "ball",
+        "by_time": true,
+        "at": 14.0,
+        "vec": [
+          3.5,
+          1.0
+        ],
+        "value": 1.0,
+        "seconds": 0.0,
+        "text": "ball 1.0 kg at 3.5 m/s from the left t = 14 s"
+      }
+    ]
+  },
+  {
+    "level": 7,
+    "name": "Gauntlet+",
+    "seed": 1,
+    "hard_mode": true,
+    "goal": [
+      13.6768026,
+      -0.3944883
+    ],
+    "description": "level 7 (Gauntlet+), seed 1: goal (13.7, -0.4); ice μ 0.05 r 1.1 at (2.8, 0.1); box 1.2×2.4 m, 35 cm at (5.2, 0.3); pit 1.4×2.0 m, 30 cm at (7.9, 0.1); stairs 3×12 cm, 3.4 m wide at (10.8, 0.0); push (0.0, -0.6) m/s at 4.2 m; payload +2.5 kg t = 7 s",
+    "hazards": [
+      {
+        "kind": "ice",
+        "centre": [
+          2.77093816,
+          0.0834871
+        ],
+        "size": [
+          0.0,
+          0.0
+        ],
+        "radius": 1.06556237,
+        "height": 0.0,
+        "mu": 0.05,
+        "steps": 0,
+        "slope_deg": 0.0
+      },
+      {
+        "kind": "box",
+        "centre": [
+          5.22666168,
+          0.3482597
+        ],
+        "size": [
+          1.2,
+          2.43419456
+        ],
+        "radius": 0.0,
+        "height": 0.35,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 0.0
+      },
+      {
+        "kind": "pit",
+        "centre": [
+          7.87846,
+          0.08434634
+        ],
+        "size": [
+          1.4,
+          2.0
+        ],
+        "radius": 0.0,
+        "height": 0.3,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 0.0
+      },
+      {
+        "kind": "stairs",
+        "centre": [
+          10.8035851,
+          -0.0314560235
+        ],
+        "size": [
+          2.80000019,
+          3.4
+        ],
+        "radius": 0.0,
+        "height": 0.12,
+        "mu": 0.0,
+        "steps": 3,
+        "slope_deg": 0.0
+      }
+    ],
+    "events": [
+      {
+        "kind": "push",
+        "by_time": false,
+        "at": 4.2,
+        "vec": [
+          0.0,
+          -0.6
+        ],
+        "value": 0.0,
+        "seconds": 0.0,
+        "text": "push (0.0, -0.6) m/s at 4.2 m"
+      },
+      {
+        "kind": "payload",
+        "by_time": true,
+        "at": 7.0,
+        "vec": [
+          0.0,
+          0.0
+        ],
+        "value": 2.5,
+        "seconds": 0.0,
+        "text": "payload +2.5 kg t = 7 s"
+      }
+    ]
+  },
+  {
+    "level": 8,
+    "name": "Icy slope",
+    "seed": 1,
+    "hard_mode": true,
+    "goal": [
+      12.7275238,
+      0.106719308
+    ],
+    "description": "level 8 (Icy slope), seed 1: goal (12.7, 0.1); hill 20°, rise 45 cm, 3.6 m wide at (4.4, 0.0); ice μ 0.05 r 0.8 at (4.7, 0.1); rough 2.8×3.4 m, 6 cm at (8.9, 0.2); pit 1.4×2.0 m, 25 cm at (10.8, -0.3); ball 0.5 kg at 2.5 m/s from the left t = 8 s; push (0.0, -0.5) m/s at 7.0 m",
+    "hazards": [
+      {
+        "kind": "ramp",
+        "centre": [
+          4.43372,
+          -0.0374730565
+        ],
+        "size": [
+          3.47272968,
+          3.6
+        ],
+        "radius": 0.0,
+        "height": 0.45,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 20.0
+      },
+      {
+        "kind": "ice",
+        "centre": [
+          4.70787525,
+          0.09227778
+        ],
+        "size": [
+          0.0,
+          0.0
+        ],
+        "radius": 0.8,
+        "height": 0.0,
+        "mu": 0.05,
+        "steps": 0,
+        "slope_deg": 0.0
+      },
+      {
+        "kind": "rough",
+        "centre": [
+          8.92686,
+          0.244841963
+        ],
+        "size": [
+          2.8,
+          3.4
+        ],
+        "radius": 0.0,
+        "height": 0.06,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 0.0
+      },
+      {
+        "kind": "pit",
+        "centre": [
+          10.802844,
+          -0.2938456
+        ],
+        "size": [
+          1.4,
+          2.0
+        ],
+        "radius": 0.0,
+        "height": 0.25,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 0.0
+      }
+    ],
+    "events": [
+      {
+        "kind": "ball",
+        "by_time": true,
+        "at": 8.0,
+        "vec": [
+          2.5,
+          1.0
+        ],
+        "value": 0.5,
+        "seconds": 0.0,
+        "text": "ball 0.5 kg at 2.5 m/s from the left t = 8 s"
+      },
+      {
+        "kind": "push",
+        "by_time": false,
+        "at": 7.0,
+        "vec": [
+          0.0,
+          -0.5
+        ],
+        "value": 0.0,
+        "seconds": 0.0,
+        "text": "push (0.0, -0.5) m/s at 7.0 m"
+      }
+    ]
+  },
+  {
+    "level": 9,
+    "name": "The gate",
+    "seed": 1,
+    "hard_mode": true,
+    "goal": [
+      13.5782452,
+      0.607926846
+    ],
+    "description": "level 9 (The gate), seed 1: goal (13.6, 0.6); ice μ 0.05 r 1.0 at (2.6, 0.6); box 1.2×3.0 m, 40 cm at (5.9, 3.0); box 1.2×3.0 m, 40 cm at (6.1, -2.0); stairs 3×13 cm, 3.4 m wide at (8.6, 0.6); pit 1.4×2.0 m, 30 cm at (11.4, 0.4); push (0.0, -0.6) m/s at 4.0 m; tug (0, -70) N for 0.9 s at 7.4 m; ball 0.8 kg at 3.5 m/s from the left t = 10 s",
+    "hazards": [
+      {
+        "kind": "ice",
+        "centre": [
+          2.57387781,
+          0.641620636
+        ],
+        "size": [
+          0.0,
+          0.0
+        ],
+        "radius": 1.04292083,
+        "height": 0.0,
+        "mu": 0.05,
+        "steps": 0,
+        "slope_deg": 0.0
+      },
+      {
+        "kind": "box",
+        "centre": [
+          5.87109375,
+          3.01341629
+        ],
+        "size": [
+          1.2,
+          3.0
+        ],
+        "radius": 0.0,
+        "height": 0.4,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 0.0
+      },
+      {
+        "kind": "box",
+        "centre": [
+          6.09473038,
+          -1.98157978
+        ],
+        "size": [
+          1.2,
+          3.0
+        ],
+        "radius": 0.0,
+        "height": 0.4,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 0.0
+      },
+      {
+        "kind": "stairs",
+        "centre": [
+          8.58031,
+          0.632209063
+        ],
+        "size": [
+          2.80000019,
+          3.4
+        ],
+        "radius": 0.0,
+        "height": 0.13,
+        "mu": 0.0,
+        "steps": 3,
+        "slope_deg": 0.0
+      },
+      {
+        "kind": "pit",
+        "centre": [
+          11.3955822,
+          0.353732616
+        ],
+        "size": [
+          1.4,
+          2.0
+        ],
+        "radius": 0.0,
+        "height": 0.3,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 0.0
+      }
+    ],
+    "events": [
+      {
+        "kind": "push",
+        "by_time": false,
+        "at": 4.0,
+        "vec": [
+          0.0,
+          -0.6
+        ],
+        "value": 0.0,
+        "seconds": 0.0,
+        "text": "push (0.0, -0.6) m/s at 4.0 m"
+      },
+      {
+        "kind": "tug",
+        "by_time": false,
+        "at": 7.4,
+        "vec": [
+          0.0,
+          -70.0
+        ],
+        "value": 0.0,
+        "seconds": 0.9,
+        "text": "tug (0, -70) N for 0.9 s at 7.4 m"
+      },
+      {
+        "kind": "ball",
+        "by_time": true,
+        "at": 10.0,
+        "vec": [
+          3.5,
+          1.0
+        ],
+        "value": 0.8,
+        "seconds": 0.0,
+        "text": "ball 0.8 kg at 3.5 m/s from the left t = 10 s"
+      }
+    ]
+  },
+  {
+    "level": 10,
+    "name": "Everything",
+    "seed": 1,
+    "hard_mode": true,
+    "goal": [
+      14.9289665,
+      -0.490865618
+    ],
+    "description": "level 10 (Everything), seed 1: goal (14.9, -0.5); ice μ 0.05 r 1.0 at (2.3, 0.0); box 1.2×3.0 m, 35 cm at (4.2, 1.4); box 1.2×3.0 m, 35 cm at (6.3, -1.7); hill 18°, rise 40 cm, 3.6 m wide at (8.6, -0.2); rough 2.4×3.4 m, 6 cm at (11.4, -0.5); pit 1.4×2.0 m, 30 cm at (13.0, 0.0); payload +3.0 kg t = 4 s; push (0.0, -1.0) m/s at 5.0 m; ground μ 0.60 at 7.0 m; tug (0, 120) N for 0.8 s at 10.4 m; ball 1.0 kg at 4.0 m/s from the left t = 15 s",
+    "hazards": [
+      {
+        "kind": "ice",
+        "centre": [
+          2.2849915,
+          0.03839335
+        ],
+        "size": [
+          0.0,
+          0.0
+        ],
+        "radius": 1.0316,
+        "height": 0.0,
+        "mu": 0.05,
+        "steps": 0,
+        "slope_deg": 0.0
+      },
+      {
+        "kind": "box",
+        "centre": [
+          4.2478714,
+          1.38691854
+        ],
+        "size": [
+          1.2,
+          3.0
+        ],
+        "radius": 0.0,
+        "height": 0.35,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 0.0
+      },
+      {
+        "kind": "box",
+        "centre": [
+          6.34724951,
+          -1.70950866
+        ],
+        "size": [
+          1.2,
+          3.0
+        ],
+        "radius": 0.0,
+        "height": 0.35,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 0.0
+      },
+      {
+        "kind": "ramp",
+        "centre": [
+          8.597105,
+          -0.2293885
+        ],
+        "size": [
+          3.46214676,
+          3.6
+        ],
+        "radius": 0.0,
+        "height": 0.4,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 18.0
+      },
+      {
+        "kind": "rough",
+        "centre": [
+          11.39037,
+          -0.480195969
+        ],
+        "size": [
+          2.4,
+          3.4
+        ],
+        "radius": 0.0,
+        "height": 0.06,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 0.0
+      },
+      {
+        "kind": "pit",
+        "centre": [
+          13.0056763,
+          -0.0410214067
+        ],
+        "size": [
+          1.4,
+          2.0
+        ],
+        "radius": 0.0,
+        "height": 0.3,
+        "mu": 0.0,
+        "steps": 0,
+        "slope_deg": 0.0
+      }
+    ],
+    "events": [
+      {
+        "kind": "payload",
+        "by_time": true,
+        "at": 4.0,
+        "vec": [
+          0.0,
+          0.0
+        ],
+        "value": 3.0,
+        "seconds": 0.0,
+        "text": "payload +3.0 kg t = 4 s"
+      },
+      {
+        "kind": "push",
+        "by_time": false,
+        "at": 5.0,
+        "vec": [
+          0.0,
+          -1.0
+        ],
+        "value": 0.0,
+        "seconds": 0.0,
+        "text": "push (0.0, -1.0) m/s at 5.0 m"
+      },
+      {
+        "kind": "friction",
+        "by_time": false,
+        "at": 7.0,
+        "vec": [
+          0.0,
+          0.0
+        ],
+        "value": 0.6,
+        "seconds": 0.0,
+        "text": "ground μ 0.60 at 7.0 m"
+      },
+      {
+        "kind": "tug",
+        "by_time": false,
+        "at": 10.4,
+        "vec": [
+          0.0,
+          120.0
+        ],
+        "value": 0.0,
+        "seconds": 0.8,
+        "text": "tug (0, 120) N for 0.8 s at 10.4 m"
+      },
+      {
+        "kind": "ball",
+        "by_time": true,
+        "at": 15.0,
+        "vec": [
+          4.0,
+          1.0
+        ],
+        "value": 1.0,
+        "seconds": 0.0,
+        "text": "ball 1.0 kg at 4.0 m/s from the left t = 15 s"
+      }
+    ]
+  }
+]

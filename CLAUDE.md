@@ -10,8 +10,8 @@ the robot uses a learned world model to predict outcomes, detect physics changes
 and adapt online.
 
 ## Current status
-- Phase: W4–5 (world model)       <!-- update at the start of every phase -->
-- Last milestone done: W4–5 world model, Isaac side (2026-11-07).
+- Phase: W9–10 results (report, demo video); everything on the Unity side of the plan is built (2026-12-13), what is left is analysis, the report and the demo   <!-- update at the start of every phase -->
+- Last milestone done: W6–8 game + experiment 1, both engines (2026-12-11). Earlier: W4–5 world model, Isaac side (2026-11-07).
   - **Model.** `export/models/go2_wm.onnx`: 5-member Gaussian MLP ensemble. Its dynamics are trained on normal physics only, so
     ice and pushes stay surprising; its fall head is refit on the full randomization.
   - **Spec.** `world_model` in the yaml: input layout, outputs, surprisal and CUSUM parameters.
@@ -22,17 +22,128 @@ and adapt online.
     - single-foot ice is weak (21–48 %);
     - fall prediction AUROC is 0.97–0.999, against 0.90–0.95 for a tilt baseline.
   - **Ablation.** A dynamics model trained with ice in its data barely notices ice (0.5–17 %).
-  - **Open.** Unity side: world-model buffer, surprisal + CUSUM in C#, recalibration (`docs/unity_handoff.md` §11).
-    W6–8: closed-loop alarm → cautious gait (experiment 1).
-- Also done: terrain-risk ("vision") model, phase 1 (2026-11-08).
-  - **Model.** `export/models/go2_terrain_risk.onnx`, spec `terrain_risk` in the yaml. Input is ray-cast terrain height only.
-    Output is P(fall within 0.5/1 s) per cell. It is fully convolutional: the egocentric window gives a forward heat map,
-    a whole level gives a danger map.
-  - **Results** (`experiments/w6_terrain_risk/`, unseen terrain):
+  - **Unity side done** (`experiments/unity_wm/`, below). Closed loop: experiment 1, below (done 2026-12-11).
+- Also done: terrain-risk ("vision") model, phases 1–2 (2026-11-08).
+  - **Model.** `export/models/go2_terrain_risk.onnx`, spec `terrain_risk` in the yaml. Inputs are ray-cast terrain height
+    plus a visible-ice flag (phase 2). Output is P(fall within 0.5/1 s) per cell. It is fully convolutional: the
+    egocentric window gives a forward heat map, a whole level gives a danger map.
+  - **Phase 1, height** (`experiments/w6_terrain_risk/`, unseen terrain):
     - AUROC 0.906, against 0.84 for geometric rules and 0.98 for the world-model fall head, which sees the robot's state;
     - risk-triggered slowdown cut v2's falls per 100 m by 36–46 % for 14–24 % less speed, while random slowdown did not
       help; v1 gets worse when slowed.
-  - **Open.** Phase 2 (visible vs hidden ice blocks); Unity side (`docs/unity_handoff.md` §12).
+  - **Phase 2, ice** (`experiments/w6_ice_data/`, `experiments/w6_ice_risk/`):
+    - Ice is flush and changes only friction (× 0.1). Isaac realizes it as per-foot friction from an ice map
+      (`isaac/ice.py`). Visible ice is shown to the model; hidden ice is not.
+    - Visible-ice falls: AUROC 0.91, against 0.75–0.79 without the ice channel. The model stays blind to hidden ice, as
+      intended, and geometry prediction is unchanged.
+    - The W5 surprisal fires within 1 s before about 45 % of falls on either kind of ice, against 11 % before other falls.
+    - Closed loop on ice terrain:
+      - v2's total-risk slowdown cut falls per 100 m by 32–33 % (43 % on terrain without ice). Slowing v2 on ice
+        itself does not help.
+      - v1 now slows only for the risk that visible ice adds (`trigger: ice_excess`): its ice falls dropped by 32 % and
+        all falls by 16 %, but only when most of the ice is visible.
+  - **Unity side done (2026-12-13).** The model runs in the game: `Runtime/TerrainRisk/` (window casts, ice input off / ice map / camera, corridor
+    trigger, hold through `AlarmResponse.OnRisk`, whole-level danger map), HUD buttons RISK and DANGER MAP, forward heat map; parity and
+    ray-grid tests (`TerrainRiskTests`, `RiskGuardTests`).
+- Done 2026-12-11: experiment 1, closed loop: world-model alarm → cautious gait / history reset (`experiments/w8_closed_loop/`).
+  - **Verdict, both engines:**
+    - The trigger detects well, but the alarm-triggered cautious gait never beat yoked alarms after Holm. The
+      pre-registered criterion is not met in either engine.
+    - What helps is being slow *before* the change. Prevention must be proactive (terrain risk, RGB).
+    - The world model's role is foresight and feedback.
+  - **Done:** `models/world_model/online.py`, the streaming monitor, identical to the offline pipeline on recorded data
+    (`test_online.py`). The W6 harness `isaac/eval_risk_slowdown.py` has new modes `surprisal`, `yoked`, `oracle` and
+    `risk+surprisal`, responses `hold` / `latch` / `reset`, and per-env outputs; the W6 runs reproduce bit for bit.
+    Also done: `isaac/closed_loop_summary.py` (paired bootstrap, Holm) and the Unity spec, `docs/unity_handoff.md` §13.
+  - **Isaac results (2026-12-10)**, 3 seeds, 4095 envs, paired bootstrap, Holm:
+    - Detection is not the bottleneck. Alarms come a median 0.2–0.75 s after an all-feet μ drop, and ≤ 11 % of falls
+      come before the first alarm.
+    - v1, alarm → 2 s cautious gait vs none: +9.6 pp survival at μ 0.05 (Holm p 0.002, oracle +9.9) and +5.8 at μ 0.1
+      (Holm p 0.067).
+    - Against yoked alarms the same gait gives +5.2 / +1.2, not significant after Holm. At μ 0.1 most of the gain comes
+      from slowing at all.
+    - The pre-registered usefulness criterion is **not met**. Falls per 100 m after the event also rise at μ 0.1.
+    - v2: no effect (equivalence ±3 pp in 2 of 4 tests). The history reset **hurts**: −3.0 pp at μ 0.1, so drop it.
+    - Ice terrain: reactive slowing (surprisal, or an oracle for a foot on ice) does not help. v2's risk slowdown gives
+      −32 %, and surprisal on top adds nothing.
+  - **Unity results (2026-12-11)**, `BMB/Eval/Experiment 1 (closed loop)`: 60 runs, 128 robots per cell, 3 seeds, flat
+    and rough tiles.
+    - v2 μ 0.05: +7.2 pp vs none (Holm p 0.016), but yoked gets +6.2 of it (+0.9 vs yoked).
+    - Every other pre-registered test is null.
+    - v1: the instant clamp after a push or a μ drop hurts at first (push 1.0: −5.3 to −5.6 pp in every post-event arm).
+      `always` gives +24 / +30 pp.
+    - Detection: 72–99.5 % within 2 s, 0–1 falls before the first alarm.
+  - `world_model.alarm_response` stays out of the yaml.
+  - The pilot's 2 s guard cost v1 after pushes.
+    - Since 2026-12-13 it acts on v2 only: `ClaudePilot.GuardSuitsPolicy`, test `Guard_acts_on_v2_only`.
+    - Ramping the deceleration is untested.
+- W7 second world model: **JEPA dropped 2026-12-10** (pilots only, never trained to full length; reasons in
+  `experiments/w7_jepa_wm/README.md`: 0.29 vs 0.83 key detection at 20k iterations, encoder ignores joint velocities).
+  - **Done 2026-12-10:** its cheapest control A_cov, the deployed ensemble with whitened residuals (Mahalanobis; no
+    new model), vs A on the W7 report splits (`experiments/w7_acov/`). 3 model seeds; the decision rule was fixed in
+    advance.
+    - **It passes the rule.** Key detection is 0.839 vs 0.825, +1.4 pp, stratified CI [+0.7, +2.1], and both
+      false-alarm guardrails hold.
+    - It also helps on ice: falls with an alarm within 1 s rise by +8 pp, visible and hidden.
+    - **The post-hoc checks weaken the case.**
+      - At a matched 1 false alarm per 10 min the gain is about 0: v1 −0.3, v2 +1.0 pp.
+      - The deceived / truthful pit alarm ratio halves (v1 5.2 → 2.8).
+      - v2's single-foot detection drops by 4.4 pp.
+    - **Not deployed** (the user's decision, 2026-12-13). The yaml, `OnlineMonitor` and Unity keep A.
+  - The code in `models/world_model_jepa/` stays (`compare.py` is used).
+- In progress: RGB visible-ice model (W9, `experiments/w9_rgb_ice/`, design `docs/rgb_model_design.md`, yaml `rgb_ice`).
+  - **Role:** a 42k-param segmentation net (TinySeg) on the Go2 front camera (320 x 180, 120 deg) replaces terrain-risk's
+    privileged visible-ice input (W6: AUROC 0.91 with it, 0.75-0.79 without); projection of the window points into the
+    image + a closest-view memory grid; downstream slowdown rule unchanged. Stairs stay with the ray-cast height.
+  - **Done (Linux, CPU):** `models/rgb_ice/` (camera, projection, memory, data format, training, evaluation vs an HSV colour
+    box / privileged / none, synthetic smoke renderer, pose statistics), `export/export_rgb_onnx.py` + parity tests;
+    a synthetic end-to-end smoke run. Decision rule fixed in the README.
+  - **Trained 2026-12-12** on the Unity data of §14.1–14.5 (41.5k frames; `models/rgb_ice/check_data.py` confirms the
+    conventions).
+    - Run `logs/rgb_ice/2026-12-12_00-12-09_w9_rgb`, threshold 0.45 (replaced by round 3, below).
+    - **The offline primary rule passes.** Corridor (0.75–1.2 m) memory BEV F1 on held-out appearances is 0.378 vs
+      0.084 for the colour box: +0.294 [+0.214, +0.380].
+    - Downstream it keeps 95–97 % of the privileged flag's slowdowns.
+    - But it over-fires on unseen appearances: it slows 34 % of the time vs 19 % privileged.
+  - **Round 2 (2026-12-12; data §14.8, `experiments/w9_rgb_ice/round2/`) fails its pre-registered rule, so round 1
+    stays deployed.**
+    - On the new held-out families `hex` / `planks`, it halves false slowdowns: 0.060 vs 0.120.
+    - Non-inferiority on kept slowdowns was not shown: −0.012 [−0.065, +0.038] vs a −0.03 margin. The test had too
+      little power.
+    - Post hoc, round 2 is better at every threshold on round-2 data, but worse on round 1's own `test`.
+  - **Round 3 (2026-12-12), deployed: passes all four pre-registered rules.**
+    - One model on both rounds' training data: run `logs/rgb_ice/2026-12-12_20-17-16_w9_rgb_r3`.
+    - It is now `export/models/go2_rgb_ice.onnx`, and yaml `rgb_ice.threshold` is 0.60 (from `val` + `r2_val`).
+    - Fresh `r3_test` (handoff §14.9): `bricks` / `marble`, round-1 and round-2 rendering styles, 486 episodes.
+      - False slowdowns: 0.070 vs round 1's 0.145, −0.075 [−0.091, −0.057].
+      - Kept: −0.016 [−0.039, +0.006] (margin −0.05).
+      - Corridor F1 vs the colour box: +0.47.
+      - Both styles hold.
+    - Unity: run `BMB/Sync models`, then rerun the RGB reference tests.
+  - **Unity runtime and closed loop done (2026-12-13); rule 3 fails for v1** (Linux analysis
+    `experiments/w9_rgb_ice/closed_loop/rule3.py` → `closed_loop/unity/rule3.md`; Unity protocol `closed_loop/unity/README.md`).
+    - 12 runs: 4 arms × seeds 0-2, 324 robots per policy and arm, paired over robots.
+    - v1, falls on ice per 100 m (the rule's metric): none 1.87, privileged 1.15 (−0.73 [−1.33, −0.11]), rgb 1.63,
+      colour 1.58.
+      - `rgb` recovers 0.34 of the flag's reduction; the rule needs 0.50.
+      - `rgb` − `colour` is +0.05 [−0.55, +0.67].
+    - v1, all falls: `rgb` is the worst arm (4.22 vs none 3.59). The extra falls are off ice, and `rgb` holds the
+      cautious gait 32 % of the time vs 22 % for the flag.
+    - v2 (reported): all falls, `rgb` −0.40 [−0.93, +0.12] vs the flag's −0.60.
+    - Offline passes and the closed loop fails; the report states both.
+    - **Decided 2026-12-13: the slowdown keeps the privileged map** (HUD RISK: ICE MAP). The CAMERA source stays as a
+      demo; it is not presented as a safety gain.
+- Done 2026-12-13 (Windows): the AI pilot sees through the Go2 camera, and the ten-level ladder.
+  - **In-game Claude agent (route B)**, `Runtime/Pilot/ClaudeApiAgent.cs`: the Messages API streamed straight into `PilotToolbox` (no MCP), reasoning streamed into the
+    CLAUDE · LIVE card (`PilotThoughts`), `VISION: CAMERA` (only the Go2's front camera, 640 × 360, no obstacle or ice lists) or `MAP` (the level's own lists). MCP round trips
+    are 12-19 ms; the wait is the model's turn (about 2 s for Haiku 5.5). Key: `ANTHROPIC_API_KEY` or the first line of `~/.anthropic/api_key`. Details and the Gauntlet experiment:
+    `experiments/claude_pilot/README.md`, `experiments/claude_pilot/vision/README.md`.
+  - **MAP vs CAMERA, Haiku 5.5 low effort.** Gauntlet (8 layouts × 2): MAP 15/16, CAMERA 5/16 (paired p 0.006). Ten-level ladder (3 seeds per level): MAP 22/30, CAMERA 15/30;
+    levels 1-5 equal (13/15 each), levels 6-10 MAP 9/15, CAMERA 2/15. Note: the Gauntlet ran in training mode, so its walls and pits were 16 cm (the limit), not the heights written
+    at the time (corrected in its README).
+  - **Ten-level ladder** (`VisionLevels`, `VisionLayout`, `VisionExperiment`): stairs, hills, rough ground, ice, walls, pits and scripted pushes, balls, payload, tugs, slippery ground; hard mode from
+    level 5. Ordered by measured difficulty (planner 5 seeds per level: 5 5 4 5 5 5 3 2 1 2). Material for the report: `report/material/levels/` (`make_figures.py`, `make_readme.py`).
+  - **Not run:** Sonnet 5.5 / Opus 5.5 on the same levels (menu `BMB/Eval/Vision experiment/Formal, the rest`), the Unity side of experiment 2 (foresight), more RGB closed-loop seeds.
 - Earlier: W3 smoke test, both sides. Python: `configs/robot_interface.yaml`, ONNX export, parity tests.
   Unity (`experiments/w3_unity/`): flat, rough and v2 walk in Unity physics; verification levels 1–4 of
   `docs/unity_handoff.md` §8 pass (ONNX ≤ 2.2e-6, obs ≤ 3.6e-7, kinematics ≤ 0.006 mm); 44 EditMode tests.
@@ -40,11 +151,11 @@ and adapt online.
   Robust policy v2 (`BMB-Go2-Rough-v2`, teacher-student): `export/models/go2_v2.onnx` (student, 1360-d input).
   At foot μ 0.1 it survives 90 % vs 52 % for v1 (`experiments/v2_eval/`).
   Open: the pit / deceptive-scan test does not discriminate (pits too shallow); pushes are not better than v1.
-- Unity, ahead of schedule (branch `unity-game`): disturbance playground (`Playground` scene, 7 tools, neon HUD) and
+- Unity game (branch `unity-game`, merged into `main` 2026-12-09): disturbance playground (`Playground` scene, 7 tools, neon HUD) and
   the v2_eval scenarios in Unity physics (`experiments/unity_eval/`, Experiment 3): at μ 1.0 / 0.5 and with
   pushes v2 keeps 92–97 % (Isaac 95–98 %), v1 drops to 66–78 % (Isaac 95–98 %); low friction costs both more than
   in Isaac.
-- Unity world model (branch `unity-game`, `experiments/unity_wm/`): `docs/unity_handoff.md` §11 levels 1–4 pass
+- Unity world model (`experiments/unity_wm/`): `docs/unity_handoff.md` §11 levels 1–4 pass
   (ONNX 7.6e-6, wm_in 2.4e-7, surprisal 3e-7, identical alarms). It drives the blue ghost (0.5 s imagined rollout,
   0.3 cm off on flat ground) and the HUD WORLD MODEL card.
   - Isaac's thresholds give 6–13× the false alarms in Unity on flat / rough ground.
@@ -52,8 +163,9 @@ and adapt online.
     ice μ ≤ 0.1 is still detected 89–96 % within 2 s, pushes 100 %.
   - On stairs / boxes / pits normal walking is as surprising as ice in Unity.
   - The §11.4 MAD z-scale does not suit Unity's peaked residuals; a std ratio to Isaac's is used instead.
-  - Not done yet: closed-loop alarm → cautious gait (experiment 1).
-- Claude as the Go2's pilot, route A (branch `unity-game`, `experiments/claude_pilot/`): Claude Code drives the robot
+  - Closed loop alarm → cautious gait: experiment 1 (above). `AlarmResponse` (off / hold / latch / reset) is the
+    command filter in `Go2Controller`, the pilot's guard is its hold mode, and the HUD has an AUTO-CAUTION toggle.
+- Claude as the Go2's pilot, route A (`experiments/claude_pilot/`): Claude Code drives the robot
   through MCP tools (`robot_walk_to`, `robot_move`, `robot_imagine`, `challenge_start`, …) in "Claude vs player"
   rounds. The world model is the safety layer:
   - veto: P(fall within 1 s) > 0.5 in the first imagined second;
@@ -73,14 +185,15 @@ and adapt online.
   `configs/robot_interface.yaml` / handoff §5–7, never typed in from memory.
   `*.onnx` is gitignored except under `export/models/`; Unity's copies (`unity/Assets/Resources/BMB/Models/`,
   made by `BMB/Sync models`) are gitignored on purpose.
-  Unity work happens on a feature branch (now `unity-game`) until merged; it merges `origin/main` to pick up new models.
+  Unity work happens on a feature branch until merged (`unity-game` was merged into `main` on 2026-12-09); the branch
+  merges `origin/main` to pick up new models.
 
 ## Architecture
 Isaac Lab + PyTorch (train) → ONNX (export) → Unity + Inference Engine (play)
 
 - **Isaac Lab**: locomotion policy (PPO), adaptation module, world model data collection
 - **PyTorch**: world model + adaptation module training
-- **Terrain-risk model** (PyTorch, `models/terrain_risk/`): fall risk ahead from ray-cast terrain height; HUD heat map + proactive slowdown
+- **Terrain-risk model** (PyTorch, `models/terrain_risk/`): fall risk ahead from ray-cast terrain height + visible ice; HUD heat map + proactive slowdown
 - **Unity**: level editor, disruption controls, surprisal HUD, ghost-path preview;
   runs all three ONNX models in Unity physics (this is also our sim-to-sim transfer test)
 
@@ -89,11 +202,14 @@ Isaac Lab + PyTorch (train) → ONNX (export) → Unity + Inference Engine (play
 isaac/        launchers (train.py/play.py), our tasks (bmb_tasks/), training wrapper, reference recorder,
               eval_policy.py, interface.py (yaml loader, env.yaml checker, apply_to_env_cfg)
 models/       world_model/ (PyTorch): dataset (masks, labels), ensemble, train, surprisal + CUSUM, evaluate/calibrate;
-              terrain_risk/: height patches, fully convolutional risk net, train, evaluate
+              terrain_risk/: height / ice patches, fully convolutional risk net, train, evaluate (+ evaluate_ice)
+              rgb_ice/: front-camera visible-ice segmentation (TinySeg), projection + memory -> terrain-risk ice input
+              world_model_jepa/: W7 latent model (dropped) + compare.py, the detector comparison A_cov uses
 export/       ONNX export + parity tests; deployable models in export/models/ (tracked for the Unity machine)
 unity/        Unity 6000.3.8f1 project: Assets/Scripts/{Runtime,Editor,Tests/EditMode}, Assets/Robots (URDF, Go2.prefab),
               Assets/Scenes (W3_Flat, W3_Rough, Playground), Assets/UI (HUD), Assets/Game (limits, materials)
 configs/      shared configs, incl. robot_interface.yaml
+cloud/        rented-GPU jobs (plain PyTorch, Docker): cloud/jepa/ = the W7 JEPA comparison (dropped, never run)
 experiments/  results, plots, notes per experiment
 docs/         design notes
 ```
@@ -142,7 +258,7 @@ docs/         design notes
   - `ClaudePilot` executes high-level orders by writing `Go2Controller.CommandOverride` every policy step; `PilotDrive`
     is the pure walk-to / move logic.
   - `PilotToolbox` checks orders, waits for attention events and builds the structured observation. It is shared by the
-    MCP tools (`Editor/Mcp/`, its own asmdef on MCP for Unity) and the planned in-game API agent.
+    MCP tools (`Editor/Mcp/`, its own asmdef on MCP for Unity) and the in-game API agent (`ClaudeApiAgent`, with `PilotThoughts` for the live card).
   - `PilotImagination` / `DreamDriver` imagine orders with `WorldModelDreamer`, which takes a per-step command function.
   - `PilotChallenge` holds the goal, timer and score, and writes `experiments/claude_pilot/results.jsonl`.
   - `PilotView` draws the goal and paths; the AI PILOT card is in `GameUI`. P hands control over or takes it back.
@@ -164,7 +280,12 @@ docs/         design notes
   - multi-step rollout loss (5–10 steps); check variance calibration on clean data
 - Surprisal: S_t = −log p(s_{t+1} | s_t, a_t); CUSUM accumulation;
   threshold set from a target false-alarm rate on clean data
-- On alarm: clear adaptation history, re-estimate quickly, switch to a cautious gait
+- On alarm (decided 2026-12-13, from experiment 1):
+  - no history reset: it hurt v2;
+  - no reflex by default (AUTO-CAUTION is a player toggle);
+  - the alarm feeds the HUD, the ghost and the pilot's attention events;
+  - the pilot's 2 s cautious-gait guard acts on v2 only. A cautious gait never beat yoked alarms, and the guard hurt v1
+    after pushes.
 
 ## Hard rules
 - **Single source of truth**: obs ordering, action scaling, PD gains, dt and decimation live in
@@ -214,8 +335,33 @@ Run from the repo root. Isaac Lab writes checkpoints and `params/{env,agent}.yam
   - data: `collect_wm_data.py --split geo_train|geo_train2|geo_train3|geo_test` (saves `terrain_height.npy`; splits in `isaac/wm_splits.py`);
   - train (~4 min): `... -m models.terrain_risk.train --data logs/wm_data/w6_geo_train logs/wm_data/w6_geo_train2 logs/wm_data/w6_geo_train3 --name w6_risk3`;
   - evaluate: `... -m models.terrain_risk.evaluate --run logs/terrain_risk/<run> --train <3 dirs> --test logs/wm_data/w6_geo_test --wm_run logs/wm/<wm run> --out experiments/w6_terrain_risk`;
-  - closed-loop slowdown: `python isaac/eval_risk_slowdown.py --mode none|always|risk|random ...` (see `experiments/w6_terrain_risk/README.md`);
-  - export + Unity reference: `... export/export_risk_onnx.py --run logs/terrain_risk/<run> --reference_split logs/wm_data/w6_geo_test`.
+  - closed-loop slowdown: `python isaac/eval_risk_slowdown.py --mode none|always|risk|random [--terrain ice_test --ice_view all|none|map --risk_kind total|ice_excess] ...`
+    (see `experiments/w6_terrain_risk/README.md`, `experiments/w6_ice_risk/README.md`);
+  - phase 2 (ice): data `collect_wm_data.py --split ice_train|ice_train2|ice_train3|ice_test` (adds `ice_mask.npy`, `foot_ice.npy`);
+    train on the 3 geo + 3 ice splits; evaluate with `... -m models.terrain_risk.evaluate_ice --run ... --phase1_run ... --test logs/wm_data/w6_ice_test ...`;
+  - export + Unity reference: `... export/export_risk_onnx.py --run logs/terrain_risk/<run> --reference_split logs/wm_data/w6_ice_test`.
+- W7 A_cov vs A (`experiments/w7_acov/`; JEPA dropped, its commands are in `cloud/jepa/README.md`):
+  - all stages, resumable, one GPU job at a time: `experiments/w7_acov/run_all.sh [train] [report] [summary]`
+    (A seeds 1-2 retrained, then `models.world_model_jepa.compare --stage select report` per ensemble, which gives the
+    NAME and NAME_cov detectors, then `--stage summary --baseline A`);
+  - tests: `... -m pytest models/world_model models/world_model_jepa`.
+- RGB visible-ice model (`experiments/w9_rgb_ice/`; data from Unity, handoff §14.5, in `logs/rgb_data/<split>/`):
+  - train (CPU ~30 min, `--device cuda` ~9 min): `... -m models.rgb_ice.train --data logs/rgb_data/train --val logs/rgb_data/val --name <name> [--augment A|B]`;
+  - choose between candidates on val only: `... -m models.rgb_ice.evaluate --run <run> --val <val split> --select_only --out <dir>`;
+  - compare with the deployed model: add `--baseline_run logs/rgb_ice/<deployed run>` to the evaluate command
+    (`--kept_margin`, default 0.03; round 3 uses 0.05; `--extra_run name=<run>@<thr>` adds a reported-only model). Several
+    `--data` / `--val` splits are pooled, and the val threshold is chosen on all of them. Round 2:
+    `experiments/w9_rgb_ice/round2/`;
+  - evaluate: `... -m models.rgb_ice.evaluate --run logs/rgb_ice/<run> --train ... --val ... --test logs/rgb_data/test logs/rgb_data/test_appearance --out experiments/w9_rgb_ice`;
+  - export + Unity reference: `... export/export_rgb_onnx.py --run logs/rgb_ice/<run> --reference_split logs/rgb_data/test`;
+  - check a new Unity split before training: `... -m models.rgb_ice.check_data logs/rgb_data/<split> ...`;
+  - synthetic smoke data (pipeline checks only): `... -m models.rgb_ice.synthetic --out <dir> --posed 600 --walk 6`;
+  - tests: `... -m pytest models/rgb_ice -k rgb`.
+- Experiment 1, closed loop (`experiments/w8_closed_loop/`):
+  - all Isaac runs, resumable, one GPU job at a time: `experiments/w8_closed_loop/run_all.sh [A] [B] [S] [C] [summary]`;
+  - one run: `python isaac/eval_risk_slowdown.py --terrain events_test --mode surprisal --response hold --wm_run logs/wm/<run> --fixed_command --num_envs 4095 --run_id <id> --out experiments/w8_closed_loop/isaac/results.jsonl --v2 ... --v1 ...`;
+  - summary (Isaac or Unity runs): `python isaac/closed_loop_summary.py experiments/w8_closed_loop/isaac`;
+  - pytest needs ROS's PYTHONPATH removed on this machine: `env -u PYTHONPATH ~/miniforge3/envs/env_isaaclab/bin/python -m pytest`.
 - Export ONNX: `~/miniforge3/envs/env_isaaclab/bin/python export/export_onnx.py --run <log_dir> --variant flat|rough|v2 [--checkpoint model_N.pt] [--opset 15]`
   → `export/models/go2_<variant>.onnx` (input `obs` [1,48|235|1360], output `actions` [1,12]; v2 exports the student;
   opset 18 default, 15 for older Unity Inference Engine versions)
@@ -240,10 +386,16 @@ Unity (Windows; editor menu or MCP `execute_menu_item`):
   split only, reuse saved events)` (~9 min) → `experiments/w3_unity/wm_calibration_unity.json` (used by the runtime) and
   `experiments/unity_wm/{calibration,detection}.md`; raw z goes to `logs/unity_wm/*.bin`, and `Re-analyse saved runs`
   redoes the tables without simulating. Background jobs like the eval.
+- Experiment 1 in Unity: `BMB/Eval/Experiment 1 (closed loop)` (background job, resumable after a crash) →
+  `experiments/w8_closed_loop/unity/runs/`; summarize on Linux with `python isaac/closed_loop_summary.py experiments/w8_closed_loop/unity`
 - AI pilot: enter Play in the Playground scene; Claude Code then has the MCP tools `robot_observe`, `robot_walk_to`,
   `robot_move`, `robot_stop`, `robot_wait`, `robot_imagine`, `challenge_start`, `challenge_status`, `pilot_config`
   (restart the MCP server after changing a tool's parameters). Set `Application.runInBackground` so play continues
   unfocused; the pilot does this when it takes control.
+- RGB ice closed loop: `BMB/Eval/RGB ice` (arms none / privileged / rgb / colour, resumable) → `experiments/w9_rgb_ice/closed_loop/unity/runs/`.
+- Claude's pilot experiments: put the API key in `~/.anthropic/api_key` (outside the repo), then `BMB/Eval/Vision experiment/...` (calibrate the level with no model, quick check, MAP vs CAMERA
+  with Haiku 5.5, the ten-level ladder, the larger-model runs) → `experiments/claude_pilot/vision/`; `VisionShots` writes the level pictures and `levels.json` for the report.
+  Runs need Play mode in the Playground scene and the editor left alone (a recompile stops them); they are turn-based and run faster than real time.
 - Tests: MCP `run_tests` (EditMode, assembly `BMB.Tests.EditMode`), or with the project closed:
   `Unity.exe -batchmode -projectPath unity -runTests -testPlatform EditMode -testResults results.xml`.
   Keep a saved scene open: a modified untitled scene makes the test runner block on a save dialog.
@@ -261,8 +413,8 @@ Unity (Windows; editor menu or MCP `execute_menu_item`):
 ## Milestones
 - [x] W1–2 Baseline: Isaac Lab setup, Go2 PPO policy, measure VRAM/speed locally
 - [x] W3 Smoke test: flat-ground policy running in Unity, interface parity verified (also rough and v2)
-- [x] W4–5 World model: data collection, ensemble training, surprisal + CUSUM (Isaac side; Unity integration pending)
-- [ ] W6–8 Game: adaptation trigger, level editor, disruptions, HUD, ghost path
+- [x] W4–5 World model: data collection, ensemble training, surprisal + CUSUM (Isaac and Unity)
+- [x] W6–8 Game: level editor, disruptions, HUD, ghost path, AI pilot (Unity); adaptation trigger evaluated (experiment 1: not useful as a reflex)
 - [ ] W9–10 Results: 3 experiments, demo video, report
 
 ## Experiments

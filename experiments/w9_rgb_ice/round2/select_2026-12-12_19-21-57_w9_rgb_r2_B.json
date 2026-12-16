@@ -1,0 +1,11 @@
+{
+ "run": "logs/rgb_ice/2026-12-12_19-21-57_w9_rgb_r2_B",
+ "checkpoint_iter": 32200,
+ "augment": "B",
+ "val": [
+  "logs/rgb_data/r2_val"
+ ],
+ "threshold": 0.5646,
+ "val_memory_f1_key_band": 0.5910465432553079,
+ "val_ice_iou": 0.4618671606485403
+}

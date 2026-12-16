@@ -45,7 +45,8 @@ namespace BMB
 
         // world model card
         VisualElement wmCard, wmCusum;
-        Label wmCal, wmSurprise, wmFall, wmAlarm;
+        Label wmCal, wmSurprise, wmFall, wmAlarm, wmCaution;
+        Button cautionButton, riskButton, dangerButton;
         SurprisalGraph wmGraph;
         Button ghostButton;
         NeonSlider ghostAhead;
@@ -117,6 +118,7 @@ namespace BMB
             eventsList = root.Q("events");
             BuildWorldModel();
             BuildPilot();
+            BuildThoughts();
 
             BuildDrive(root.Q("drive-mode"), root.Q("drive-detail"));
             BuildStick();
@@ -311,6 +313,7 @@ namespace BMB
             wmCard = root.Q("wm-card");
             wmCal = root.Q<Label>("wm-cal");
             wmAlarm = root.Q<Label>("wm-alarm");
+            wmCaution = root.Q<Label>("wm-caution");
             wmSurprise = root.Q<Label>("wm-surprise");
             wmFall = root.Q<Label>("wm-fall");
             wmCusum = root.Q("wm-cusum");
@@ -325,6 +328,9 @@ namespace BMB
             controls.Clear();
             ghostButton = null;
             ghostAhead = null;
+            cautionButton = new Button(ToggleAutoCaution) { text = "AUTO-CAUTION" };
+            cautionButton.AddToClassList("seg");
+            Tip(cautionButton, "After a world-model alarm, hold the cautious gait (≤ 0.3 m/s) for 2 s. With the AI pilot driving this is its GUARD");
             if (ghost != null)
             {
                 ghostButton = new Button(() => ghost.Show = !ghost.Show) { text = "GHOST" };
@@ -339,6 +345,15 @@ namespace BMB
                 });
                 controls.Add(ghostAhead);
             }
+            controls.Add(cautionButton);  // after the ghost controls
+            riskButton = new Button(ToggleRisk) { text = "RISK: OFF" };
+            riskButton.AddToClassList("seg");
+            Tip(riskButton, "Terrain-risk slowdown (§12): cast the ground ahead, show the fall-risk heat map and go cautious (≤ 0.3 m/s, 1 s) when the risk in your path is high. Click to cycle the ice input: OFF → ICE MAP (the level's own flag, the default) → CAMERA (the robot's RGB model: a demo; in the closed loop it did not cut v1's falls on ice, experiments/w9_rgb_ice)");
+            controls.Add(riskButton);
+            dangerButton = new Button(ToggleDangerMap) { text = "DANGER MAP" };
+            dangerButton.AddToClassList("seg");
+            Tip(dangerButton, "Fall risk of the whole 24 × 24 m around you for a 0.6 m/s walk, worst of four headings (§12.3). Computed once when you click (a few seconds); click again to hide");
+            controls.Add(dangerButton);
             SampleFrom(manager.Controller);
         }
 
@@ -390,6 +405,21 @@ namespace BMB
             var alarmOn = Time.unscaledTime < alarmShownUntil;
             wmAlarm.style.display = alarmOn ? DisplayStyle.Flex : DisplayStyle.None;
             wmAlarm.text = $"SURPRISE · {lastAlarmKind}";
+            var resp = c.Response;
+            var auto = resp != null && resp.Mode != AlarmResponseMode.Off;
+            cautionButton?.EnableInClassList("on", auto);
+            RefreshRisk(c);
+            if (wmCaution != null)
+            {
+                var step = c.EpisodeStep;
+                var cautious = resp != null && resp.IsCautious(step);
+                wmCaution.style.display = cautious ? DisplayStyle.Flex : DisplayStyle.None;
+                if (cautious)
+                {
+                    var left = resp.SecondsLeft(step);
+                    wmCaution.text = float.IsPositiveInfinity(left) ? (resp.Latched ? "LATCHED" : "CAUTIOUS") : $"CAUTIOUS {left:0.0} s";
+                }
+            }
             if (ghostButton != null)
             {
                 ghostButton.EnableInClassList("on", ghost.Show);
@@ -398,11 +428,184 @@ namespace BMB
             }
         }
 
+        /// <summary>Cycles the terrain-risk assist's ice input: off, the level's ice map, the camera model.</summary>
+        public void ToggleRisk()
+        {
+            var c = manager != null ? manager.Controller : null;
+            if (c == null || !c.Initialized)
+                return;
+            RiskAssist.For(c).Cycle();
+        }
+
+        public void ToggleDangerMap()
+        {
+            var c = manager != null ? manager.Controller : null;
+            if (c == null || !c.Initialized)
+                return;
+            RiskAssist.For(c).ToggleDangerMap();
+        }
+
+        void RefreshRisk(Go2Controller c)
+        {
+            if (riskButton == null || c == null)
+                return;
+            var a = c.GetComponent<RiskAssist>();
+            var mode = a != null ? a.Mode : RiskAssistMode.Off;
+            riskButton.text = mode switch
+            {
+                RiskAssistMode.Privileged => "RISK: ICE MAP",
+                RiskAssistMode.Rgb => "RISK: CAMERA",
+                _ => "RISK: OFF",
+            };
+            riskButton.EnableInClassList("on", mode != RiskAssistMode.Off);
+            dangerButton?.EnableInClassList("on", a != null && a.DangerMapShown);
+        }
+
+        /// <summary>The player's auto-caution (Off / Hold); while the AI pilot drives, the same switch is its guard.</summary>
+        public void ToggleAutoCaution()
+        {
+            var c = manager != null ? manager.Controller : null;
+            if (c == null || c.Response == null)
+                return;
+            if (pilot != null && pilot.Engaged)
+            {
+                pilot.Guard = !pilot.Guard;
+                return;
+            }
+            c.Response.Mode = c.Response.Mode == AlarmResponseMode.Off ? AlarmResponseMode.Hold : AlarmResponseMode.Off;
+            c.Response.HoldSeconds = AlarmResponse.DefaultHoldSeconds;
+        }
+
         // --- AI pilot card ---------------------------------------------------------------------------------------------
 
         VisualElement pilotCard, pilotProgress;
         Label pilotMode, pilotFlag, pilotOrder, pilotNote, pilotGoal, pilotTime, pilotTimeName, pilotScore;
-        Button pilotTake, pilotVeto, pilotGuard;
+        Button pilotTake, pilotVeto, pilotGuard, pilotApi, pilotModel, pilotVision;
+
+        // --- Claude live thoughts ------------------------------------------------------------------------------------
+
+        const int ThoughtRows = 8;
+        VisualElement thinkCard, thinkList, thinkEyes, thinkView;
+        Label thinkState, thinkStats, thinkViewCaption;
+        int thinkViewVersion = -1;
+        Label[] thinkTags, thinkTexts;
+        VisualElement[] thinkRows;
+        int thinkVersion = -1;
+        float thinkStatsAt;
+
+        void BuildThoughts()
+        {
+            thinkCard = root.Q("think-card");
+            if (thinkCard == null)
+                return;
+            thinkState = root.Q<Label>("think-state");
+            thinkStats = root.Q<Label>("think-stats");
+            thinkList = root.Q("think-list");
+            thinkEyes = root.Q("think-eyes");
+            thinkView = root.Q("think-view");
+            thinkViewCaption = root.Q<Label>("think-view-caption");
+            thinkViewVersion = -1;
+            thinkList.Clear();
+            thinkRows = new VisualElement[ThoughtRows];
+            thinkTags = new Label[ThoughtRows];
+            thinkTexts = new Label[ThoughtRows];
+            for (var i = 0; i < ThoughtRows; i++)
+            {
+                var row = new VisualElement { pickingMode = PickingMode.Ignore };
+                row.AddToClassList("think-row");
+                thinkTags[i] = new Label { pickingMode = PickingMode.Ignore };
+                thinkTags[i].AddToClassList("think-tag");
+                thinkTexts[i] = new Label { pickingMode = PickingMode.Ignore };
+                thinkTexts[i].AddToClassList("think-text");
+                row.Add(thinkTags[i]);
+                row.Add(thinkTexts[i]);
+                thinkList.Add(row);
+                thinkRows[i] = row;
+            }
+            thinkVersion = -1;
+        }
+
+        static string ThoughtTag(ThoughtKind k) => k switch
+        {
+            ThoughtKind.Think => "THINK",
+            ThoughtKind.Say => "SAYS",
+            ThoughtKind.Call => "ORDER",
+            ThoughtKind.Result => "RESULT",
+            ThoughtKind.Event => "EVENT",
+            _ => "ERROR",
+        };
+
+        void RefreshThoughts(Go2Controller c)
+        {
+            if (thinkCard == null)
+                return;
+            var t = PilotThoughts.Instance;
+            var show = c != null && (t.Entries.Count > 0 || t.State != LiveState.Idle);
+            thinkCard.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!show)
+                return;
+
+            var blink = (int)(Time.unscaledTime * 2f) % 2 == 0;
+            var caret = blink ? " ▌" : "  ";
+            // the state chip and the statistics move with the clock, the rows with the version (or the caret of a streaming row)
+            var streamingRow = false;
+            foreach (var e in t.Entries)
+                streamingRow |= e.Streaming;
+            if (thinkVersion != t.Version || streamingRow)
+            {
+                thinkVersion = t.Version;
+                var entries = t.Entries;
+                var first = Mathf.Max(0, entries.Count - ThoughtRows);
+                for (var i = 0; i < ThoughtRows; i++)
+                {
+                    var idx = first + i;
+                    var has = idx < entries.Count;
+                    thinkRows[i].style.display = has ? DisplayStyle.Flex : DisplayStyle.None;
+                    if (!has)
+                        continue;
+                    var e = entries[idx];
+                    thinkTags[i].text = ThoughtTag(e.Kind);
+                    var text = e.Text;
+                    thinkTexts[i].text = e.Streaming ? text + caret : text;
+                    foreach (var kind in new[] { "think", "say", "call", "result", "event", "error" })
+                        thinkRows[i].EnableInClassList(kind, kind == e.Kind.ToString().ToLowerInvariant());
+                }
+            }
+
+            if (thinkViewVersion != t.ViewVersion)
+            {
+                thinkViewVersion = t.ViewVersion;
+                var has = t.View != null;
+                thinkEyes.style.display = has ? DisplayStyle.Flex : DisplayStyle.None;
+                thinkView.style.backgroundImage = has ? new StyleBackground(Background.FromTexture2D(t.View)) : new StyleBackground(StyleKeyword.None);
+                thinkViewCaption.text = has ? $"WHAT CLAUDE SEES · {t.ViewCaption.ToUpperInvariant()}" : "";
+            }
+
+            var state = t.State;
+            thinkState.text = state switch
+            {
+                LiveState.Thinking => $"THINKING {t.StateSeconds:0.0} s",
+                LiveState.Streaming => $"WRITING {t.StateSeconds:0.0} s",
+                LiveState.Acting => "ACTING",
+                _ => "IDLE",
+            };
+            thinkState.EnableInClassList("thinking", state == LiveState.Thinking);
+            thinkState.EnableInClassList("streaming", state == LiveState.Streaming);
+            thinkState.EnableInClassList("acting", state == LiveState.Acting);
+
+            if (Time.unscaledTime >= thinkStatsAt)
+            {
+                thinkStatsAt = Time.unscaledTime + 0.25f;
+                var s = $"{t.Source}";
+                if (t.Turns > 0)
+                    s += $"  ·  MODEL {t.LastModelSeconds:0.0} s (avg {t.AverageModelSeconds:0.0})";
+                if (t.LastFirstTokenSeconds >= 0f)
+                    s += $"  ·  FIRST TOKEN {t.LastFirstTokenSeconds:0.00} s";
+                if (t.LastToolSeconds >= 0f)
+                    s += $"  ·  TOOL {t.LastToolSeconds * 1000f:0} ms";
+                thinkStats.text = s;
+            }
+        }
 
         void BuildPilot()
         {
@@ -432,14 +635,27 @@ namespace BMB
             });
             pilotVeto = new Button(() => pilot.Veto = !pilot.Veto) { text = "VETO" };
             pilotGuard = new Button(() => pilot.Guard = !pilot.Guard) { text = "GUARD" };
-            foreach (var b in new[] { pilotTake, pilotVeto, pilotGuard })
+            pilotApi = new Button(() =>
+            {
+                var agent = ClaudeApiAgent.For(pilot);
+                if (agent.Running)
+                    agent.StopRun();
+                else
+                    agent.StartRun();
+            }) { text = "RUN CLAUDE API" };
+            pilotModel = new Button(() => ClaudeApiAgent.For(pilot).CyclePreset());
+            pilotVision = new Button(() => ClaudeApiAgent.For(pilot).ToggleVision());
+            foreach (var b in new[] { pilotTake, pilotVeto, pilotGuard, pilotApi, pilotModel, pilotVision })
             {
                 b.AddToClassList("seg");
                 buttons.Add(b);
             }
+            Tip(pilotApi, "Route B: Claude flies the robot from inside the game over the Messages API (no MCP), and its reasoning streams into the CLAUDE · LIVE card. Needs ANTHROPIC_API_KEY");
+            Tip(pilotVision, "What the in-game agent sees. CAMERA: only the Go2's front camera, no obstacle or ice lists (it has to read the picture; turn the robot to look around). MAP: the level's own records, listed within 8 m, no picture");
+            Tip(pilotModel, "Model and effort of the in-game agent. Lower effort and smaller models answer faster; Opus 5.5 is the default");
             Tip(pilotTake, "Take the robot back from the AI pilot, or hand it over (P)");
             Tip(pilotVeto, "World-model veto: reject orders, and stop running ones, that are imagined to end in a fall");
-            Tip(pilotGuard, "Surprise guard: after a world-model alarm hold the cautious gait for 2 s");
+            Tip(pilotGuard, "Surprise guard: after a world-model alarm hold the cautious gait for 2 s (v2 only: it hurt v1 after pushes)");
             Tip(pilotCard, "Claude drives the robot through MCP tools (walk_to, move, stop, imagine); you try to stop it");
         }
 
@@ -448,7 +664,7 @@ namespace BMB
             if (pilotCard == null)
                 return;
             var round = pilot != null ? pilot.Challenge : null;
-            var show = pilot != null && c != null && (pilot.Engaged || pilot.Order != null || (round != null && (round.Running || round.LastResult != null)));
+            var show = pilot != null && c != null;   // always: the card carries the in-game agent's launcher
             pilotCard.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
             if (!show)
                 return;
@@ -525,6 +741,17 @@ namespace BMB
             pilotFlag.EnableInClassList("danger", danger);
             pilotFlag.EnableInClassList("win", win);
 
+            if (pilotApi != null)
+            {
+                var agent = pilot.GetComponent<ClaudeApiAgent>();
+                var running = agent != null && agent.Running;
+                pilotApi.text = running ? "STOP CLAUDE API" : "RUN CLAUDE API";
+                pilotApi.EnableInClassList("on", running);
+                pilotModel.text = agent != null ? agent.PresetLabel : ClaudeApiAgent.Presets[0].label;
+                pilotModel.SetEnabled(!running);
+                pilotVision.text = agent != null && agent.Vision == ClaudeApiAgent.VisionMode.Map ? "VISION: MAP" : "VISION: CAMERA";
+                pilotVision.SetEnabled(!running);
+            }
             if (pilotTake != null)
             {
                 pilotTake.text = pilot.Engaged ? "TAKE CONTROL" : "HAND TO AI";
@@ -738,6 +965,7 @@ namespace BMB
             RefreshDrive();
             speedLimit?.Refresh();
             RefreshPilot(ready ? c : null);
+            RefreshThoughts(ready ? c : null);
         }
 
         void RefreshTool()

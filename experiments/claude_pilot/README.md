@@ -8,7 +8,7 @@ Claude drives the Go2 at a high level in the Unity Playground, while the player 
   - it keeps looking 1 s ahead while the order runs (a lookahead);
   - after a surprise alarm it slows the robot to the cautious gait (a guard).
 
-Route B (the same tools, called by an in-game Claude API agent) comes next.
+Route B (the same tools, called by an in-game Claude API agent) is built: see "Route B and live thoughts" below.
 
 Code:
 - `unity/Assets/Scripts/Runtime/Pilot/`: `ClaudePilot`, `PilotToolbox`, `PilotImagination`, `PilotChallenge`.
@@ -110,6 +110,72 @@ What Claude did:
 - Decision latency: each tool call plus Claude's reasoning took several seconds of wall time. The waiting tools keep the robot busy meanwhile; `turn_based` pauses the world instead.
 
 This is a functional demo, not a statistic: n = 4, one scripted "player". The comparison to run next, with a human player, is several rounds each with the safety layer on and off, reporting success rate, score and falls.
+
+## Latency: where the time goes (measured 2026-12-13, local, editor unfocused)
+MCP is not the bottleneck. Round trips from a client to the Unity editor through the MCP server (25 calls each, median / p90):
+
+| call | median | p90 |
+|---|---:|---:|
+| `robot_observe` | 18 ms | 53 ms |
+| `robot_stop` | 12 ms | 29 ms |
+| `read_console` (a tool that does no robot work) | 15 ms | 36 ms |
+| MCP server alone, no Unity hop (`tools/list`) | 19 ms | 37 ms |
+
+The waits that matter are the model's own: in the play test of 2026-11-09, about 8 s of a 19 s round were Claude deciding (reading the
+observation, thinking, writing the call), every turn. The robot is not idle meanwhile: an order keeps running and the safety layers
+(veto, lookahead, guard) keep working, which is why a standing order is the main latency tool. What shortens or hides a turn:
+- fewer, longer orders (one call per leg of the route; `max_wait_s`);
+- lower `effort`, or a smaller model (Route B has presets on the HUD);
+- the stream: the first token of a reply arrives in well under a second, so the player sees the reasoning long before the turn ends
+  (Route B only; Claude Code does not expose its reasoning to the game);
+- prompt caching: the system prompt and the tools never change within a run and the history is append-only, so each turn re-reads
+  the same prefix from the cache instead of paying for it again;
+- `turn_based` rounds, which pause the simulation while no order runs, when the model is too slow to matter.
+
+The HUD measures it for either route (CLAUDE · LIVE card, bottom line): **MODEL** = the model's turn (Claude Code: from the moment a
+result goes back until its next call arrives; API: until the stream ends), **FIRST TOKEN** (API only) and **TOOL** (the call's own
+time, including an order's wait for an outcome).
+
+## Route B and live thoughts
+**Live thoughts (both routes).** The CLAUDE · LIVE card (top centre) shows, as they happen:
+- `THINK` the model's reasoning. Route B streams the thinking summary token by token (`thinking: {type: "adaptive", display: "summarized"}`);
+  through MCP it is the one-sentence `note` of each order, because Claude Code's own reasoning never reaches the game;
+- `SAYS` text between tool calls, `ORDER` the order, `RESULT` what came back, `EVENT` what the player did, an alarm, a fall, `ERROR`;
+- a state chip: THINKING (waiting for the model, with the seconds), WRITING, ACTING.
+
+**Route B: `ClaudeApiAgent`** (`Runtime/Pilot/`). Claude flies the robot from inside the game over the Messages API, with the same
+`PilotToolbox` as the MCP tools. No MCP server and no bridge.
+- Start it with RUN CLAUDE API on the AI PILOT card; the button next to it cycles speed presets (Opus 5.5 medium (default), Opus 5.5 low,
+  Sonnet 5.5 low, Haiku 5.5 low). The model cannot change during a run.
+- Key: the `ANTHROPIC_API_KEY` environment variable (set it before starting Unity; the editor inherits it), or the first line of
+  `~/.anthropic/api_key`. It is never stored in the project. Without a key the run does not start and the feed says why.
+- **What it sees (camera mode, the default).** Only the Go2's own front camera: the URDF's `front_camera` link, about 0.4 m above the ground,
+  looking straight ahead, 120° wide, rendered at 640 × 360 (about 300 image tokens, JPEG) with the player's overlays switched off (ghost robot,
+  goal and path drawing, risk heat map). The picture comes back as an image block inside the `tool_result` of every `robot_observe`,
+  `robot_walk_to`, `robot_move`, `robot_stop` and `robot_wait`. The map is gone: the observation lists no obstacles and no ice, and what
+  the player painted or placed is reported as "the player changed the ground; look at the camera", without where or how much (pushes,
+  payloads, balls and drags are still reported: the robot feels them). The system prompt says so and tells it to turn the robot to look
+  elsewhere (`robot_move` with `wz`). The goal stays a coordinate and a bearing. The HUD shows the last picture the model was shown
+  (WHAT CLAUDE SEES, in the CLAUDE · LIVE card). `VISION: MAP` on the AI PILOT card switches to the old privileged lists (obstacles and
+  ice within 8 m, no picture): use it to compare the two. Not available through MCP: the Unity MCP bridge returns JSON only, so Claude
+  Code still works from the map.
+- The request: raw HTTP with `UnityWebRequest` (the official C# SDK does not target Unity's runtime), `anthropic-version: 2026-10-21`,
+  streaming, adaptive thinking, `output_config.effort`, a top-level `cache_control`, tools with `eager_input_streaming` (a cut-off
+  input is reported back as `INVALID_JSON`, never run), no forced `tool_choice` (not accepted by Opus 5.5), and the server-side refusal
+  fallback (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`; not sent for Haiku).
+- The history is append-only and each assistant turn is replayed exactly as received, thinking blocks with their signatures (the API
+  checks it). Every tool call gets its result, all in one user message.
+- Budget and recovery: a call budget per run (80), up to 3 retries with back-off on 429 / 5xx / overloaded, a nudge (twice) if the model
+  stops while the round is still running, a clean stop on `refusal` and `max_tokens`.
+- Tests without a network (`ClaudeApiAgentTests`): the SSE parser, the stream accumulator, the whole loop against a scripted transport
+  (request shape, replay of the assistant turn, results for every call, invalid JSON, unknown tool, retry, refusal, no key).
+- Played end to end once against a local mock of the API over real HTTP streaming (2026-12-13): the feed filled while the stream arrived,
+  first token 0.41 s as the mock delays it, the robot reached a random goal in 18.0 s with score 100. **Not yet run against the real API**
+  (no key was available): the first real run may need the preset or parameters adjusted.
+
+## MAP vs CAMERA experiment
+
+With the same model (Haiku 5.5, low effort) on 8 seeded levels, the pilot that reads the level's map reached the goal 15/16 times, the one that only sees through the Go2's front camera 5/16 (paired p = 0.006), mostly because it keeps walking onto the ice. Design, results and limits: `vision/README.md`.
 
 ## Reproduce
 1. `BMB/Build Playground scene` and enter Play.

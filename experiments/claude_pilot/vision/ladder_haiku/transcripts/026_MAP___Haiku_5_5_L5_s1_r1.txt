@@ -1,0 +1,28 @@
+# run 26: MAP · Haiku 5.5 | level 5 layout 1 rep 1
+# level 5 (Wall and pit), seed 1: goal (12.8, 0.2); box 1.2×3.0 m, 30 cm at (3.8, -0.1); pit 1.6×2.4 m, 25 cm at (8.3, 0.6); push (0.0, 0.7) m/s at 6.2 m
+# outcome reached, success True, score 100, falls 0, orders 6, vetoes 0, halts 0, alarms 4, calls 6, sim 35 s, wall 17 s
+
+[EVENT ] Claude (claude-haiku-5-5, effort low) takes the controls
+[RESULT] observation
+[THINK ] I'm placing a box straight ahead at about x=3.8, y=0.1, and I'm still unsure which dimension is the 3.0 side versus the 1.2 side. The pit sits near x=8.2 and the goal is around x=12.76, so my route has to clear both obstacles, and I'm starting to pick a waypoint that swings around the box.  I'm weighing where the waypoints should go around the box: a route at y=-2.5 would keep clear of the pit, whose lower edge sits near y=0.2. I'm checking that the path from there to the goal stays clear of both obstacles.  
+[CALL  ] #68 walk to (3.0, -2.2) at 0.6 m/s
+[EVENT ] arrived: reached (3.0, -2.2), 0.30 m off, after 7.7 s
+[RESULT] arrived: reached (3.0, -2.2), 0.30 m off, after 7.7 s
+[CALL  ] #69 walk to (7.0, -2.4) at 0.6 m/s
+[EVENT ] disturbed: push: dv=(-0.04, 0.70) m/s, |dv| 0.70
+[RESULT] disturbed: push: dv=(-0.04, 0.70) m/s, |dv| 0.70
+[CALL  ] #70 walk to (12.8, 0.9) at 0.6 m/s
+[EVENT ] alarm: world-model surprise alarm (spike |z| 290 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[RESULT] alarm: world-model surprise alarm (spike |z| 290 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[THINK ] I'm checking whether the straight path from the robot's new position to the goal clears the pit. The line's slope is about 0.49, and at x=7 it sits near y=-1.8, safely below the pit's top edge at y=0.2.  The straight line still clears the pit: at x=9.4 it is around y=-0.6, and near x=10.5 it rises to about -0.06, which is past the pit's east edge. The goal sits higher at y=0.9, so I'll route through a waypoint at (10.5, -1.0) first to keep a safe margin.  
+[CALL  ] #71 walk to (10.3, -1.2) at 0.6 m/s
+[EVENT ] arrived: reached (10.3, -1.2), 0.30 m off, after 3.3 s
+[RESULT] arrived: reached (10.3, -1.2), 0.30 m off, after 3.3 s
+[CALL  ] #72 walk to (12.8, 0.9) at 0.6 m/s
+[EVENT ] alarm: world-model surprise alarm (spike |z| 8 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[RESULT] alarm: world-model surprise alarm (spike |z| 8 > 8 in base velocity): the robot is not moving as predicted (ice, a push or a trap?); the guard caps speed at 0.3 m/s for 2 s
+[THINK ] The robot's yawing and a surprise alarm has gone off, so the guard is active for about two seconds. I'll just hold still and wait for it to clear before going further.  
+[CALL  ] #73 walk to (12.8, 0.9) at 0.4 m/s
+[EVENT ] goal_reached: round 26 reached: reached the goal in 35.0 s (score 100)
+[RESULT] goal_reached: round 26 reached: reached the goal in 35.0 s (score 100)
+[EVENT ] Run ended: round ended (6 model calls)

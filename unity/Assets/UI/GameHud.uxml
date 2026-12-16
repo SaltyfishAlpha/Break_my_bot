@@ -55,6 +55,7 @@
                         <ui:Label text="WORLD MODEL" class="card-title" />
                         <ui:VisualElement class="spacer" picking-mode="Ignore" />
                         <ui:Label name="wm-alarm" text="SURPRISE" class="wm-alarm" />
+                        <ui:Label name="wm-caution" class="wm-caution" />
                         <ui:Label name="wm-cal" class="wm-cal" />
                     </ui:VisualElement>
                     <ui:VisualElement name="wm-graph-slot" class="wm-graph-slot" picking-mode="Ignore" />
@@ -119,6 +120,22 @@
                 <ui:VisualElement name="stick-slot" class="stick-slot" />
                 <ui:Button name="turn-right" class="round-btn" />
             </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="think-card" class="panel think-card" picking-mode="Ignore">
+            <ui:VisualElement class="card-head" picking-mode="Ignore">
+                <ui:Label text="CLAUDE · LIVE" class="card-title" />
+                <ui:VisualElement class="spacer" picking-mode="Ignore" />
+                <ui:Label name="think-state" class="think-state" />
+            </ui:VisualElement>
+            <ui:VisualElement class="think-body" picking-mode="Ignore">
+                <ui:VisualElement name="think-eyes" class="think-eyes" picking-mode="Ignore">
+                    <ui:VisualElement name="think-view" class="think-view" picking-mode="Ignore" />
+                    <ui:Label name="think-view-caption" class="think-view-caption" />
+                </ui:VisualElement>
+                <ui:VisualElement name="think-list" class="think-list" picking-mode="Ignore" />
+            </ui:VisualElement>
+            <ui:Label name="think-stats" class="think-stats" />
         </ui:VisualElement>
 
         <ui:Label name="tooltip" class="tooltip" picking-mode="Ignore" />
