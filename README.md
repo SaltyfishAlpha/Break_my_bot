@@ -28,8 +28,10 @@ game through the API. The world model is its safety layer.
 
 https://github.com/user-attachments/assets/cff5eae3-51f2-4926-a7ff-1a1f90c5bcb5
 
-**[▶ Demo video (40 s, 1080p)](https://github.com/longwindwang1/Break_my_bot/raw/main/docs/media/demo.mp4)**: a push and an
-ice patch trigger the world-model alarms, then Claude pilots the robot to a goal.
+**[▶ Full demo video (4 min, 1080p)](https://github.com/longwindwang1/Break_my_bot/raw/main/docs/media/demo_full.mp4)**:
+pushes, balls, a payload, a tug and ice set off the world-model alarms; a 40 cm pit, the level editor, a hidden pit and the
+terrain-risk maps; then Claude pilots the robot with the level's map and with only the camera. The clip above is the 40 s
+short version.
 
 > Status (2026-12-13): the Isaac Lab and Unity sides are built and evaluated; what remains is the report. Everything
 > runs in simulation; there is no hardware deployment.

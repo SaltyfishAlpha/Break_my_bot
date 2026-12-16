@@ -27,8 +27,9 @@ LLM 飞行员（Claude）也可以驾驶它，既可以通过 MCP 工具，也�
 
 https://github.com/user-attachments/assets/cff5eae3-51f2-4926-a7ff-1a1f90c5bcb5
 
-**[▶ 演示视频（40 秒，1080p）](https://github.com/longwindwang1/Break_my_bot/raw/main/docs/media/demo.mp4)**：一次推搡和一块冰面
-触发世界模型警报，随后 Claude 驾驶机器人走到目标点。
+**[▶ 完整演示视频（4 分钟，1080p）](https://github.com/longwindwang1/Break_my_bot/raw/main/docs/media/demo_full.mp4)**：
+推搡、扔球、负载、拖拽和冰面触发世界模型警报；40 cm 深坑、关卡编辑器、隐藏坑和地形风险地图；最后 Claude 分别凭关卡地图
+和仅凭相机驾驶机器人。上方的短片是 40 秒的精简版。
 
 > 状态（2026-12-13）：Isaac Lab 与 Unity 两侧均已搭建并评估完毕，剩下的是报告。所有内容都在仿真中运行，没有真机部署。
 
